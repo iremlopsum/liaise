@@ -8,8 +8,10 @@
 
 import type { Request as Definition } from './request.js'
 import type { StandardSchemaV1, InferOutput, ParamsOf } from './types.js'
-import { compileRoute } from './utils/route-match.js'
+import { compileRoute, matchRoute, routeKey } from './utils/route-match.js'
 import type { CompiledRoute } from './utils/route-match.js'
+import { readInput } from './utils/server-input.js'
+import { toResponse, ServerFault, INTERNAL } from './utils/server-output.js'
 
 /** What a handler receives next to its input: the raw web request and its abort signal. */
 export interface HandlerContext {
@@ -113,4 +115,119 @@ export function implement<P extends object, R, E extends string, S extends Stand
   } catch {}
   Object.defineProperty(route, ROUTE, { value: parts })
   return route
+}
+
+/** Options for `mount`. */
+export interface MountOptions {
+  /** A prefix the host doesn't strip (e.g. `/api`). A request outside it is a 404. */
+  basePath?: string
+  /**
+   * Called once for each server-side failure that answers a 500: a handler that throws or
+   * returns something it may not, or an input schema that throws. Nothing is printed without it.
+   */
+  onError?: (error: unknown, info: { request: globalThis.Request; route: { method: string; path: string } }) => void
+}
+
+const json = (status: number, body: string, headers?: Record<string, string>): Response =>
+  new Response(body, { status, headers: { 'content-type': 'application/json', ...headers } })
+
+/**
+ * Turns implemented routes into one fetch handler: it matches the route, reads and validates
+ * the input, runs the handler and writes the response. The handler never rejects. An unknown
+ * path is a 404, a known path with another method a 405 with `Allow`, a handler bug a 500.
+ * Throws a `TypeError` here, at construction, for a configuration mistake: a value that isn't a
+ * route from `implement` (or one whose definition it couldn't read), two routes with the same
+ * method and template, or a `basePath` that isn't a string.
+ *
+ * @example
+ * ```ts
+ * // Hono strips the mount prefix itself, so no basePath:
+ * app.mount('/api', mount([getNoteRoute, saveNoteRoute], { onError: console.error }))
+ * // Bun or Deno get the full URL:
+ * Bun.serve({ fetch: mount(routes, { basePath: '/api' }) })
+ * Deno.serve(mount(routes, { basePath: '/api' }))
+ * ```
+ */
+export function mount(routes: readonly Route[], options?: MountOptions): (request: globalThis.Request) => Promise<Response> {
+  if (!Array.isArray(routes)) throw new TypeError('mount: routes must be an array of routes from implement()')
+  const { basePath, onError } = options ?? {}
+  if (basePath !== undefined && typeof basePath !== 'string') throw new TypeError('mount: basePath must be a string')
+
+  const table: (RouteParts & { compiled: CompiledRoute })[] = []
+  const seen = new Map<string, CompiledRoute>()
+  routes.forEach((route, index) => {
+    const parts = (route as unknown as Record<symbol, RouteParts | undefined> | null)?.[ROUTE]
+    if (!parts) throw new TypeError(`mount: routes[${index}] is not a route from implement()`)
+    const { compiled } = parts
+    if (!compiled) throw new TypeError(`mount: routes[${index}] has a definition implement() couldn't read`)
+    const key = routeKey(compiled)
+    const earlier = seen.get(key)
+    if (earlier) {
+      throw new TypeError(`mount: ${earlier.method} ${earlier.template} and ${compiled.method} ${compiled.template} match the same requests`)
+    }
+    seen.set(key, compiled)
+    table.push(parts as RouteParts & { compiled: CompiledRoute })
+  })
+
+  // The URL parser's spelling, so '/my api' compares equal to the pathname's '/my%20api'.
+  const base = basePath ? new URL(basePath.replace(/^\/?/, '/'), 'http://x').pathname.replace(/\/+$/, '') : ''
+
+  // A sync throw from onError lands in the handler's outer catch, which answers the same 500.
+  const report = (error: unknown, request: globalThis.Request, { method, template }: CompiledRoute) => {
+    const returned: unknown = onError?.(error, { request, route: { method, path: template } })
+    // An async onError that throws would otherwise become an unhandled rejection.
+    Promise.resolve(returned).catch(() => {})
+  }
+
+  return async request => {
+    try {
+      const url = new URL(request.url)
+      let pathname = url.pathname
+      if (base) {
+        if (pathname !== base && !pathname.startsWith(`${base}/`)) return json(404, '{"code":"notFound"}')
+        pathname = pathname.slice(base.length) || '/'
+      }
+      const method = request.method.toUpperCase()
+
+      let best: { parts: (typeof table)[number]; params: Record<string, string> } | undefined
+      const allow = new Set<string>()
+      for (const parts of table) {
+        const params = matchRoute(parts.compiled, pathname, url.searchParams)
+        if (!params) continue
+        allow.add(parts.compiled.method)
+        // Both '/notes/new' and '/notes/:id' match '/notes/new'; the more literal one wins.
+        if (parts.compiled.method === method && (!best || parts.compiled.literals > best.parts.compiled.literals)) {
+          best = { parts, params }
+        }
+      }
+      if (!best) {
+        return allow.size
+          ? json(405, '{"code":"methodNotAllowed"}', { allow: [...allow].sort().join(', ') })
+          : json(404, '{"code":"notFound"}')
+      }
+
+      const { definition, input, errors, handler, compiled } = best.parts
+      const read = await readInput(definition, request, best.params, input)
+      if (!read.ok) {
+        if ('error' in read) report(read.error, request, compiled)
+        return read.response
+      }
+      let result: unknown
+      try {
+        result = await handler(read.value, { request, signal: request.signal })
+      } catch (error) {
+        report(error, request, compiled)
+        return INTERNAL()
+      }
+      const response = await toResponse(definition, result, errors)
+      if (response instanceof ServerFault) {
+        report(response, request, compiled)
+        return INTERNAL()
+      }
+      return response
+    } catch {
+      // A value that isn't a web Request, or an onError that threw: nothing (more) to report.
+      return INTERNAL()
+    }
+  }
 }

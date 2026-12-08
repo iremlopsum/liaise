@@ -15,8 +15,8 @@ import type {
 import { retryMiddleware, logMiddleware, cacheMiddleware, queueMiddleware } from 'liaise/middleware'
 import type { QueueOptions } from 'liaise/middleware'
 import { mockFetch, jsonResponse, successResult, errorResult } from 'liaise/testing'
-import { implement } from 'liaise/server'
-import type { HandlerContext, HandlerResult, Route } from 'liaise/server'
+import { implement, mount } from 'liaise/server'
+import type { HandlerContext, HandlerResult, MountOptions, Route } from 'liaise/server'
 
 type User = { id: string; name: string }
 const queueBy: QueueOptions = { key: ctx => ctx.requestName }
@@ -130,6 +130,10 @@ async function main() {
   // @ts-expect-error — `gone` is not a declared code
   implement(saveUser, {}, () => ({ error: { code: 'gone' } }))
   console.log(saveRoute.method, saveRoute.path)
+  // mount: implemented routes as one fetch handler
+  const mountOptions: MountOptions = { basePath: '/api', onError: (error, { request, route }) => console.log(error, request.url, route.method, route.path) }
+  const serve: (request: globalThis.Request) => Promise<Response> = mount([saveRoute], mountOptions)
+  console.log(serve)
   const ac: Partial<ApiConfig<Record<string, never>>> = { baseUrl: '/' }
   const fo: FetchOptions = { keepalive: true }
   const po: PaginateOptions<{ cursor?: string }, Page> = { next: () => null }
