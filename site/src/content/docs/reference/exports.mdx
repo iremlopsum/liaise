@@ -56,6 +56,7 @@ Each entry point is a separate import, and your bundler leaves out what you don'
 | `GraphQLError` | type | One entry of a GraphQL `errors` array. |
 | `Middleware`, `MiddlewareContext`, `MiddlewareNext` | type | A middleware, its `ctx`, and its `next` ([MiddlewareContext](/reference/middlewarecontext/)). |
 | `StandardSchemaV1`, `InferOutput`, `StandardIssue` | type | The Standard Schema interface, the type a schema produces, and one validation issue. |
+| `ParamsOf` | type | A client's params type from a server's input schema: each field's input type, or its output type where the input is `unknown` ([A contract for both ends](/guide/a-contract-for-both-ends/)). |
 
 ## liaise/middleware
 

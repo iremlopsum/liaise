@@ -74,6 +74,7 @@ export type {
   ApiErrorKind,
   StandardSchemaV1,
   InferOutput,
+  ParamsOf,
   StandardIssue
 } from './types.js'
 

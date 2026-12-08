@@ -167,6 +167,36 @@ export type StandardResult<Output> =
 export type InferOutput<S> = S extends StandardSchemaV1<infer O> ? O : never
 
 /**
+ * The type a schema accepts, read from the `types` phantom. Unlike
+ * `InferOutput`, the phantom is the only source here: `validate` takes
+ * `unknown`, so it never names the input. Zod, Valibot and ArkType set the
+ * phantom; a schema without it gives `unknown`.
+ */
+export type InferInput<S> =
+  S extends { readonly '~standard': { readonly types?: infer T } }
+    ? NonNullable<T> extends { readonly input: infer I } ? ([NonNullable<T>] extends [never] ? unknown : I) : unknown
+    : unknown
+
+/**
+ * A client's params type from a server's input schema, field by field: the
+ * field's input type, or its output type where the input is `unknown`, which
+ * is how a coercing schema (`z.coerce.number()`) types a value that arrives
+ * as a string. Optionality follows the input, so a field with a default may be
+ * left out. A schema with no input phantom gives its output type.
+ *
+ * Types only. The client never validates its own params (they are typed
+ * already, and validating would cost every call); the server does, with the
+ * schema this type was read from.
+ */
+export type ParamsOf<S> = unknown extends InferInput<S>
+  ? InferOutput<S>
+  : ParamsFromFields<InferInput<S>, InferOutput<S>>
+
+type ParamsFromFields<I, O> = {
+  [K in keyof I]: unknown extends I[K] ? (K extends keyof O ? O[K] : I[K]) : I[K]
+}
+
+/**
  * Configuration object passed to the `Request` class constructor.
  *
  * Each API endpoint is defined as a `new Request<TParams, TResponse>(config)`.
