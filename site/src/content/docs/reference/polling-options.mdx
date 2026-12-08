@@ -5,7 +5,7 @@ order: 10
 ---
 This page lists the options of `poll` and `pollUntil`, and every way a `pollUntil` can resolve. Look here when you tune an interval, a backoff or a deadline. [Polling](/guide/polling/) shows when to use each one.
 
-`poll(endpoint, params, callback, options)` returns `stop`, a function that ends it, and `pollUntil(endpoint, params, options)` returns a promise of a `Result`. `endpoint` is a `Pollable`: any `createApi` endpoint or `createGraphQL` operation.
+`poll(endpoint, params, callback, options)` returns `stop`, a function that ends it, and `pollUntil(endpoint, params, options)` returns a promise of a `Result`. `endpoint` is a `Pollable`: any `createApi` endpoint or `createGraphQL` operation. `params` is a `PollParams`: the endpoint's params, sent with every request, or a function `(last) => params` called before each request with the latest successful `Result` (`undefined` before the first). A caller with a function polls alone ([Params that change](/guide/polling/#params-that-change)).
 
 Neither one throws. Called with options it can't use, such as none at all, `poll` reports the error, sends nothing and returns a `stop` that does nothing, and `pollUntil` resolves with a `kind: 'middleware'` error.
 
@@ -53,7 +53,7 @@ The two results that `pollUntil` builds itself hold:
 | ----- | ----- |
 | `data`, `response` | `null` |
 | `error.status` | `0` |
-| `error.request` | The `method`, `url`, `name` and (on GraphQL) `operationType` of the most recent request that was sent, and the `params` you passed. An attempt that a middleware answered without calling `next()` sent nothing, so it doesn't change them. If no request was sent yet, because the signal was already aborted, the tab was hidden, or a middleware answered every attempt, `method`, `url` and `name` are empty strings and there is no `operationType`. |
+| `error.request` | The `method`, `url`, `name` and (on GraphQL) `operationType` of the most recent request that was sent, and the `params` you passed. With a params function, `params` is what it returned for the latest request, or `undefined` before the first. An attempt that a middleware answered without calling `next()` sent nothing, so it doesn't change them. If no request was sent yet, because the signal was already aborted, the tab was hidden, or a middleware answered every attempt, `method`, `url` and `name` are empty strings and there is no `operationType`. |
 | `retry()` | Runs the whole `pollUntil` again, with the same arguments. |
 
 An endpoint that throws, rejects or resolves with something that isn't a `Result`, which a liaise endpoint never does but a hand-written function might, is reported, and that answer becomes a `kind: 'middleware'` error. `poll` delivers it and goes on polling, and `pollUntil` resolves with it. Its `retry()` calls the endpoint once more, and never throws or rejects either.
