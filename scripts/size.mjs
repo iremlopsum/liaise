@@ -12,6 +12,7 @@ const entries = {
   'core + pager': `import { createApi, defineRequest, createPager } from './dist/index.js'; console.log(createApi, defineRequest, createPager)`,
   'core entry': `export * from './dist/index.js'`,
   'core + middleware': `export * from './dist/index.js'; export * from './dist/built-in-middleware.js'`,
+  'core + testing': `export * from './dist/index.js'; export * from './dist/testing.js'`,
 }
 
 // Gzip budgets in bytes, about 5-10% above the measured value. Raising one is a
@@ -42,7 +43,12 @@ const entries = {
 // (measured: REST only 7208 → 7257 B, core + polling 9743 → 9789 B, core + pager 10141 →
 // 10193 B, core entry 14586 → 14639 B, core + middleware 16023 → 16314 B). Raised: core +
 // middleware 16300 → 17100.
-const budgets = { 'REST only': 7700, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 14900, 'core + middleware': 17100 }
+// 5.5.0 (piece 3, errorResult for every kind) added the core + testing row. It is informational:
+// liaise/testing is imported only by tests, so it never reaches an app's production bundle, but
+// every entry gets a row (rule E-4 of the server track). The piece added 295 B to it (measured:
+// 15602 → 15897 B); every other row is unchanged (REST only 7261 B, core entry 14667 B, the same
+// on main).
+const budgets = { 'REST only': 7700, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 14900, 'core + middleware': 17100, 'core + testing': 16700 }
 
 let failed = false
 for (const [name, contents] of Object.entries(entries)) {

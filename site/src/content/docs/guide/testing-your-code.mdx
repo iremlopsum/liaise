@@ -58,6 +58,12 @@ vi.spyOn(api, 'getUser').mockResolvedValue(errorResult(404, { message: 'not foun
 
 Stubbing this way skips the real pipeline, so prefer `mockFetch` when you can.
 
+`errorResult` also builds the errors that have no HTTP status, such as a missed deadline or being offline. Pass an object with the `kind` you want, and you get the same shape liaise returns for it: `status: 0`, no `response`, and a default error in `body`:
+
+<Example name="testing-error-kinds" />
+
+`userMessage` is your own code: it calls `api.getUser` and turns `error.kind` into a message. Each stub answers one call, so the first call gets the timeout and the second gets the network error.
+
 More of the stub's behaviour, such as how it handles a signal, is under [liaise/testing](/reference/liaisetesting/).
 
 **Next:** That's the guide. The recipes put these pieces together for common tasks, starting with [Add an auth header and refresh the token on a 401](/recipes/add-an-auth-header-and-refresh-the-token-on-a-401/).

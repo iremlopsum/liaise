@@ -84,7 +84,8 @@ async function main() {
   mock.install(); mock.restore()
   const s: Result<User> = successResult({ id: '1', name: 'Ada' })
   const f: Result<User> = errorResult(404)
-  console.log(s, f)
+  const t: Result<User> = errorResult({ kind: 'timeout', request: { name: 'getUser' } })
+  console.log(s, f, t)
 
   const cfg: RequestConfig = { method: 'GET', path: '/x' }
   const ac: Partial<ApiConfig<Record<string, never>>> = { baseUrl: '/' }

@@ -10,13 +10,33 @@ This page lists what `liaise/testing` exports, what `mockFetch` returns, and how
 | `mockFetch(routes)` | function | Builds a `fetch` stub from routes keyed as `"METHOD /path"`, with `install()`, `restore()`, call recording and response sequences. It returns the object below. |
 | `jsonResponse(body, init?)` | function | Builds a `Response` with `body` as JSON and a `content-type` of `application/json`, unless `init.headers` sets one. `null` gives an empty body. |
 | `successResult(data, init?)` | function | Builds a success `Result` for stubbing at the `Result` level. Its `response` is `jsonResponse(data, init)`. |
-| `errorResult(status, body?)` | function | Builds an error `Result` for stubbing at the `Result` level: `kind: 'http'`, the given HTTP status, and `body`, which defaults to `null`. |
+| `errorResult(status, body?)` | function | Builds an error `Result` for stubbing at the `Result` level: `kind: 'http'`, the given HTTP status, and `body`, which defaults to `null`. A status a `Response` can't have a body with (204, 205, 304) gets a `response` with no body, and `error.body` still holds `body`. `errorResult(0)` builds a `'network'` error. |
+| `errorResult(options)` | function | Builds an error `Result` of any `kind`, in the shape liaise returns for it. See [errorResult for each kind](#errorresult-for-each-kind). |
+| `ErrorResultOptions` | type | What `errorResult(options)` takes: one member per `kind`, so a field the kind can't have, such as a `status` on `'timeout'`, is a type error. |
+| `ErrorResultRequest` | type | `{ method?; url?; params?; name?; operationType? }`, the `request` option: what `error.request` holds. Left out, `method` is `'GET'`, `url` is `''`, `params` is `{}` and `name` is `''`. |
 | `RouteContext` | type | `{ params: Record<string, string>; request: Request }`, passed to a route function. `params` holds each `:token`, decoded. |
 | `RouteHandler` | type | `(ctx: RouteContext) => Response \| Promise<Response>`, a route value that builds its response. |
 | `RouteValue` | type | `Response \| RouteHandler \| Array<Response \| RouteHandler>`, anything a route key can map to. |
 | `RecordedCall` | type | `{ method: string; url: string; headers: Headers; body: unknown; init: RequestInit }`, one entry in `mock.calls`. `init` is a copy of what `fetch` received, so a test can check `credentials` or `keepalive`. |
 
 The `retry()` of a `Result` from `successResult` or `errorResult` resolves to that same `Result`.
+
+## errorResult for each kind
+
+`errorResult({ kind, ... })` builds the same shape the client returns for that kind. Every kind takes `body` and `request`. Leave `body` out to get the default below.
+
+| `kind` | `status` | `response` | `body` when left out | Other options |
+| ------ | -------- | ---------- | -------------------- | ------------- |
+| `'http'` | `status`, 500 when left out | A `Response` with that status | `null` | `statusText`, `headers`, and `partialData` for a GraphQL error |
+| `'parse'` | `status`, a 2xx, 200 when left out | A `Response` with that status | `''`, the empty-body case | `statusText`, `headers` |
+| `'network'` | 0 | `null` | A `TypeError('Failed to fetch')` | |
+| `'timeout'` | 0 | `null` | An `Error` named `'TimeoutError'` | |
+| `'abort'` | 0 | `null` | An `Error` named `'AbortError'` | |
+| `'middleware'` | 0 | `null` | An `Error('middleware failed')` | |
+
+The default bodies are plain `Error`s with a `name`, not `DOMException`s, so they're the same in Node, browsers and React Native. Branch on `error.kind`, not on the body.
+
+To stub a GraphQL error, use `'http'` with the response's status, `statusText: 'GraphQL Error'`, the `errors` array as `body`, and any `partialData`.
 
 ## What mockFetch returns
 
