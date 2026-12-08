@@ -71,6 +71,9 @@ const QUERY_METHODS = new Set(['GET', 'DELETE'])
  * @typeParam TResponse - The shape of the successful response data. This
  *   becomes the type of `result.data` when the API call succeeds.
  *
+ * @typeParam TErrors - The names this endpoint declares in `errors`. `defineRequest`
+ *   infers it (`never` when it declares none); `new Request` leaves it `string`.
+ *
  * @example
  * ```ts
  * // Define a GET endpoint that takes an `id` path param and returns a User
@@ -96,7 +99,7 @@ const QUERY_METHODS = new Set(['GET', 'DELETE'])
  * })
  * ```
  */
-export class Request<TParams extends object, TResponse> {
+export class Request<TParams extends object, TResponse, TErrors extends string = string> {
   /**
    * The immutable configuration for this endpoint.
    *
@@ -122,9 +125,13 @@ export class Request<TParams extends object, TResponse> {
    *
    * `declare` emits no property, so this costs zero runtime bytes.
    * `Operation` in graphql.ts uses the same technique.
+   *
+   * `_errors` is covariant, so a definition that declares `'conflict'` is still
+   * a `Request<P, R>`: the default `string` accepts every set of names.
    */
   declare readonly _params: TParams
   declare readonly _response: TResponse
+  declare readonly _errors: TErrors
 
   /**
    * Creates a new Request instance with the given endpoint configuration.

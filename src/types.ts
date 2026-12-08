@@ -22,6 +22,7 @@
 // At runtime, modules that need the actual class import directly from result.ts.
 // ---------------------------------------------------------------------------
 import type { ApiError, ApiErrorKind } from './result.js'
+import type { Request } from './request.js'
 export type { ApiError, ApiErrorKind }
 
 // ---------------------------------------------------------------------------
@@ -1215,3 +1216,11 @@ export type EndpointExtras = {
    */
   getHeaders(): Record<string, string>
 }
+
+/**
+ * The error names a definition declares: `'conflict' | 'notFound'` for
+ * `errors: { conflict: 409, notFound: 404 }`, `never` for a `defineRequest`
+ * without `errors`, and `string` for a `new Request` (which doesn't track them).
+ * Internal: `liaise/server`'s `implement()` reads it. Not exported from the barrel.
+ */
+export type ErrorsOf<D> = D extends Request<any, any, infer E> ? E : never

@@ -101,6 +101,11 @@ async function main() {
   const t: Result<User> = errorResult({ kind: 'timeout', request: { name: 'getUser' } })
   console.log(s, f, t)
 
+  // a definition that declares errors is still a Request<P, R>
+  const withErrors = defineRequest<User, { id: string }>()({ method: 'PUT', path: '/users/:id', errors: { conflict: 409, notFound: 404 } })
+  const asRequest: Request<{ id: string }, User> = withErrors
+  console.log(asRequest, createApi({ baseUrl: '/', requests: { withErrors } }))
+
   const cfg: RequestConfig = { method: 'GET', path: '/x', errors: { conflict: 409 } }
   const declared: string | undefined = f.error?.code
   const declaredPayload: unknown = f.error?.payload
