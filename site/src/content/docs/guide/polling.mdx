@@ -17,6 +17,17 @@ This page shows how to ask an endpoint again on an interval: `poll` keeps data f
 - **Per-request options go with every request.** Any of the [`CallOptions`](/reference/calloptions/), such as `timeout`, `headers` or `middleware`, applies to each request, as it does with `paginate`. `signal` is the exception: it stops this `poll`, not one request.
 - **An `every` below 1, or one that isn't finite, such as `0` or `Infinity`, asks once** and never repeats. The callback gets one `Result`, and then that caller leaves on its own, even when it shares a poll that repeats.
 
+### Params that change
+
+Pass a function as `params` when each request should ask from where the last answer left off, such as a cursor for what's new:
+
+<Example name="poll-params" />
+
+- **The function is called before each request** with the latest successful `Result` of that poll, or `undefined` before the first. After a failure, `last` is still the latest success, so the cursor stays where it was.
+- **A caller that passes a function gets a poll of its own.** A function can't be compared by value ([Several callers, one poll](#several-callers-one-poll)).
+- **If the function throws, or returns something that isn't an object,** that request fails with `kind: 'middleware'` and what it threw as `error.body`, and nothing is sent. `poll` goes on with its usual backoff ([When a poll fails](#when-a-poll-fails)). `pollUntil` ends with that `Result`.
+- `pollUntil` takes a function too. Its own `giveUpAfter` timeout and abort Results carry the params of the latest request in `error.request.params`.
+
 ## Waiting until something is done with `pollUntil`
 
 <Example name="poll-until" />
@@ -49,7 +60,7 @@ Polls are shared in browsers and React Native. On a server (no `window`) each ca
 Callers ask the same thing when they use:
 
 - **The same endpoint, on the same client.** Two clients never share a poll, even with the same `baseUrl`. Copies from [`withHeaders()`](/reference/withheaders/) that add the same headers count as the same client, except that a copy made with `{ dedupe: false }` polls separately from one without it.
-- **The same params, compared by value.** `{ id: '7' }` and another `{ id: '7' }` share.
+- **The same params, compared by value.** `{ id: '7' }` and another `{ id: '7' }` share. A [params function](#params-that-change) can't be compared, so a caller that passes one polls alone.
 - **The same per-request options, compared by value**, such as equal `headers` objects or the same `timeout`. Per-request `middleware`, `skipMiddleware` or a `Headers` instance can't be compared, so a caller that passes one gets a shared poll of its own.
 
 `every`, `inBackground`, `maxEvery`, `signal`, `until` and `giveUpAfter` aren't compared, so callers with different intervals still share. Inside one shared poll:
@@ -59,7 +70,7 @@ Callers ask the same thing when they use:
 - **One caller leaving doesn't end the others.** `stop()`, an aborted `signal` or a `pollUntil` that resolves removes only that caller. The shared poll stops when its last caller leaves, and a request in flight at that moment is cancelled, unless [`share`](#polls-and-share) has joined another call to it.
 - **A plain-object `params` is copied at the call**, so changing its top-level fields afterwards changes nothing. Nested values aren't copied, so don't change params after the call, nested objects included. Any other params value is sent as it is, without a copy. `URLSearchParams`, `FormData`, a `Blob` or an `ArrayBuffer` can't be compared, so each caller that passes one gets a shared poll of its own.
 
-**`dedupe` works per endpoint, not per params.** Two polls of a `dedupe: true` endpoint with different params, such as two job ids, cancel each other's requests, and a `pollUntil` among them can end with `kind: 'abort'`.
+**`dedupe: true` works per endpoint, not per params.** Two polls of a `dedupe: true` endpoint with different params, such as two job ids, cancel each other's requests, and a `pollUntil` among them can end with `kind: 'abort'`. Give `dedupe` a key instead, such as `(params) => params.jobId`, and polls with different keys leave each other alone ([Dedupe by key](/guide/cancelling-deadlines-and-stale-requests/#dedupe-by-key)).
 
 ### Polls and share
 

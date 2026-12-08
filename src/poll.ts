@@ -18,6 +18,23 @@ import { report } from './utils/report.js'
 /** Any liaise endpoint: a `createApi` method or a `createGraphQL` operation. */
 export type Pollable<P extends object, R> = (params: P, options?: CallOptions) => Promise<Result<R>>
 
+/**
+ * A poll's params: an object sent with every request, or a function called before each
+ * request with the poll's last successful Result (`undefined` before the first), for a
+ * cursor that moves forward (5.5.0, #31).
+ */
+export type PollParams<P extends object, R> = P | ((last: SuccessResult<R> | undefined) => P)
+
+// The function form's overloads infer the endpoint itself and read its params and data
+// from it: inferring `P` from an endpoint whose params are optional gives `object`,
+// and then a params function returning anything at all would type-check.
+type ParamsOf<E> = E extends (params: infer P, ...rest: any[]) => unknown ? Exclude<P, undefined> : never
+type DataOf<E> = E extends (...args: any[]) => Promise<Result<infer R>> ? R : never
+type ParamsFunction<E> = (last: SuccessResult<DataOf<E>> | undefined) => ParamsOf<E>
+// The plain form's params can't be a function (every function has `bind`): before 5.1,
+// TypeScript took a params function that failed the form above as `P`, unchecked.
+type PlainParams = object & { bind?: never }
+
 /** Options for `poll`, plus any `CallOptions`, which apply to every request. */
 export interface PollOptions extends Omit<CallOptions, 'signal'> {
   /**
@@ -79,6 +96,12 @@ class SharedPoll {
   last: Result<unknown> | undefined
   /** The method and URL of the latest attempt, recorded as it is sent. */
   request: { method: string; url: string; name: string; operationType?: OperationType } | undefined
+  /** With a params function: what it returned for the latest request sent. */
+  sent: object | undefined
+  /** With a params function: what it returned for the attempt under way. */
+  private attempt: object | undefined
+  /** The latest success, which a params function gets. */
+  private lastSuccess: SuccessResult<unknown> | undefined
   private failures = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   private controller: AbortController | undefined
@@ -92,7 +115,7 @@ class SharedPoll {
 
   constructor(
     private readonly endpoint: Pollable<object, unknown>,
-    private readonly params: object,
+    private readonly params: PollParams<object, unknown>,
     private readonly callOptions: CallOptions,
     private readonly forget: (poll: SharedPoll) => void,
   ) {}
@@ -185,6 +208,8 @@ class SharedPoll {
    */
   private readonly record: Middleware = (ctx, next) => {
     this.request = { method: ctx.request.method, url: ctx.request.url, name: ctx.requestName, operationType: ctx.operationType }
+    // Set here, with the request, so a middleware that answers without next() changes neither.
+    this.sent = this.attempt
     return next()
   }
 
@@ -194,16 +219,28 @@ class SharedPoll {
    * resolves with something other than a Result is reported, and becomes a middleware error.
    */
   private async call(signal?: AbortSignal): Promise<Result<unknown>> {
+    let params: object | undefined
+    let where = 'poll: the params function'
     try {
-      const result = await this.endpoint(this.params, signal
+      if (typeof this.params === 'function') {
+        params = this.params(this.lastSuccess)
+        if (typeof params !== 'object' || params === null) {
+          throw new TypeError(`the params function returned ${String(params)}, not an object`)
+        }
+        this.attempt = params
+      } else {
+        params = this.params
+      }
+      where = 'poll: the endpoint'
+      const result = await this.endpoint(params, signal
         ? { ...this.callOptions, signal, middleware: [...(this.callOptions.middleware ?? []), this.record] }
         : this.callOptions)
       if (typeof result === 'object' && result !== null) return result
       throw new TypeError(`the endpoint resolved with ${String(result)}, not a Result`)
     } catch (error) {
-      report(error, 'poll: the endpoint')
+      report(error, where)
       return createNetworkErrorResult(
-        new ApiError({ kind: 'middleware', status: 0, statusText: '', body: error, headers: new Headers(), request: { method: this.request?.method ?? '', url: this.request?.url ?? '', params: this.params, name: this.request?.name, operationType: this.request?.operationType } }),
+        new ApiError({ kind: 'middleware', status: 0, statusText: '', body: error, headers: new Headers(), request: { method: this.request?.method ?? '', url: this.request?.url ?? '', params, name: this.request?.name, operationType: this.request?.operationType } }),
         () => this.call(),
       )
     }
@@ -219,6 +256,7 @@ class SharedPoll {
     const result = await this.call(controller.signal)
     if (this.stopped) return // stopped while in flight: not delivered
     this.last = result
+    if (!result.error) this.lastSuccess = result
     this.failures = result.error ? this.failures + 1 : 0
     // The request stays "in flight" through delivery, so a callback that joins this
     // question can't start a second loop; schedule() ends it.
@@ -268,12 +306,13 @@ const polls = new WeakMap<object, Map<string, SharedPoll>>()
 /** Joins (or starts) the shared poll for this question. Internal: poll and pollUntil both use it. */
 function join(
   endpoint: Pollable<object, unknown>,
-  params: object,
+  params: PollParams<object, unknown>,
   options: PollOptions,
   deliverTo: (result: Result<unknown>) => void,
 ): { leave: () => void; shared: SharedPoll } {
   // Mutating params after the call changes nothing: copy a plain object. Anything else
   // (Map, URLSearchParams, a binary body, a class with toJSON) goes through as it is.
+  // A params function isn't plain, and stableKey can't key it: its caller polls alone.
   const snapshot = isPlain(params) ? { ...params } : params
   const callOptions = Object.fromEntries(Object.entries(options).filter(([k]) => !POLL_ONLY.has(k))) as CallOptions
   // Shared only where there is a `window`: browsers and React Native. The key is
@@ -319,11 +358,31 @@ function join(
  * Asks `endpoint` at once, then again `every` ms after each response, and hands
  * each Result to `callback` until `stop()`. In a browser or React Native, callers
  * asking the same thing share one poll; on a server (no `window`) each has its own.
+ * `params` may be a function of the last success, called before each request; such a
+ * caller polls alone, and a throw fails that request as `kind: 'middleware'`.
  * Never throws.
  */
-export function poll<P extends object, R>(
+export function poll<E extends Pollable<any, any>>(
+  endpoint: E,
+  params: ParamsFunction<E>,
+  callback: (result: Result<DataOf<E>>) => void,
+  options: PollOptions,
+): () => void
+export function poll<P extends PlainParams, R>(
   endpoint: Pollable<P, R>,
   params: P,
+  callback: (result: Result<R>) => void,
+  options: PollOptions,
+): () => void
+export function poll<P extends PlainParams, R>(
+  endpoint: Pollable<P, R>,
+  params: PollParams<P, R>,
+  callback: (result: Result<R>) => void,
+  options: PollOptions,
+): () => void
+export function poll<P extends object, R>(
+  endpoint: Pollable<P, R>,
+  params: PollParams<P, R>,
   callback: (result: Result<R>) => void,
   options: PollOptions,
 ): () => void {
@@ -340,7 +399,7 @@ export function poll<P extends object, R>(
     // A caller that asks once leaves after its answer, even beside callers that repeat,
     // so nothing it started is left running.
     const once = Number.isNaN(positive(options.every))
-    ;({ leave } = join(endpoint as unknown as Pollable<object, unknown>, params, options, r => {
+    ;({ leave } = join(endpoint as unknown as Pollable<object, unknown>, params as PollParams<object, unknown>, options, r => {
       if (once) stop()
       callback(r as Result<R>)
     }))
@@ -371,9 +430,24 @@ function endsPolling(kind: string, status: number): boolean {
  * `kind: 'timeout'` error after `giveUpAfter`, or `kind: 'abort'` when `signal`
  * aborts. Shares like `poll`.
  */
-export function pollUntil<P extends object, R>(
+export function pollUntil<E extends Pollable<any, any>>(
+  endpoint: E,
+  params: ParamsFunction<E>,
+  options: PollUntilOptions<DataOf<E>>,
+): Promise<Result<DataOf<E>>>
+export function pollUntil<P extends PlainParams, R>(
   endpoint: Pollable<P, R>,
   params: P,
+  options: PollUntilOptions<R>,
+): Promise<Result<R>>
+export function pollUntil<P extends PlainParams, R>(
+  endpoint: Pollable<P, R>,
+  params: PollParams<P, R>,
+  options: PollUntilOptions<R>,
+): Promise<Result<R>>
+export function pollUntil<P extends object, R>(
+  endpoint: Pollable<P, R>,
+  params: PollParams<P, R>,
   options: PollUntilOptions<R>,
 ): Promise<Result<R>> {
   return new Promise(resolve => {
@@ -381,7 +455,7 @@ export function pollUntil<P extends object, R>(
     let leave = (): void => {}
     try {
       const { until, giveUpAfter, signal } = options
-      const retry = (): Promise<Result<R>> => pollUntil(endpoint, params, options)
+      const retry = (): Promise<Result<R>> => pollUntil(endpoint, params as P, options)
       let shared: SharedPoll | undefined
       let giveUp: ReturnType<typeof setTimeout> | undefined
 
@@ -393,7 +467,8 @@ export function pollUntil<P extends object, R>(
             statusText: '',
             body,
             headers: new Headers(),
-            request: { method: shared?.request?.method ?? '', url: shared?.request?.url ?? '', params, name: shared?.request?.name, operationType: shared?.request?.operationType },
+            // With a params function, what it returned for the latest attempt.
+            request: { method: shared?.request?.method ?? '', url: shared?.request?.url ?? '', params: typeof params === 'function' ? shared?.sent : params, name: shared?.request?.name, operationType: shared?.request?.operationType },
           }),
           retry,
         )
@@ -415,7 +490,7 @@ export function pollUntil<P extends object, R>(
       }
       // A caller whose own `every` asks once gets the first Result, whatever it is.
       const asksOnce = Number.isNaN(positive(options.every))
-      ;({ leave, shared } = join(endpoint as unknown as Pollable<object, unknown>, params, options, r => {
+      ;({ leave, shared } = join(endpoint as unknown as Pollable<object, unknown>, params as PollParams<object, unknown>, options, r => {
         const result = r as Result<R>
         if (result.error === null) {
           let done = false
@@ -450,8 +525,8 @@ export function pollUntil<P extends object, R>(
         leave()
         resolve(
           createNetworkErrorResult<R>(
-            new ApiError({ kind: 'middleware', status: 0, statusText: '', body: error, headers: new Headers(), request: { method: '', url: '', params } }),
-            () => pollUntil(endpoint, params, options),
+            new ApiError({ kind: 'middleware', status: 0, statusText: '', body: error, headers: new Headers(), request: { method: '', url: '', params: typeof params === 'function' ? undefined : params } }),
+            () => pollUntil(endpoint, params as P, options),
           ),
         )
       }

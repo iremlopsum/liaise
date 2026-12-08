@@ -144,7 +144,7 @@ export class Request<TParams extends object, TResponse> {
    * })
    * ```
    */
-  constructor(config: RequestConfig) {
+  constructor(config: RequestConfig<TParams>) {
     // Store the config as-is. No defensive copy is made because RequestConfig
     // contains only simple values and optional arrays — and the contract is
     // that callers define these once and don't mutate them afterward.

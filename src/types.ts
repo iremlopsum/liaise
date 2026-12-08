@@ -181,8 +181,12 @@ export type InferOutput<S> = S extends StandardSchemaV1<infer O> ? O : never
  *   responseType: 'json',         // default, could be omitted
  * })
  * ```
+ *
+ * `TParams` types the argument of a {@link RequestConfig.dedupe} key function,
+ * and nothing else. `defineRequest` and `new Request<TParams, …>` pass it. The
+ * `any` default keeps a bare `RequestConfig`, and every stored config, assignable.
  */
-export interface RequestConfig {
+export interface RequestConfig<TParams = any> {
   /** The HTTP method to use for this endpoint. */
   method: HttpMethod
 
@@ -266,9 +270,18 @@ export interface RequestConfig {
    * Identity is per `Request` instance — each Request object tracks at most
    * one in-flight call.
    *
+   * A function instead of `true` gives each call a key, from the params the
+   * call was made with (before any middleware): a call cancels only the
+   * in-flight call with the same key, and calls with different keys run side
+   * by side. `dedupe: (params) => params.column_key` lets each column of a
+   * board cancel its own older load without touching the others. Keys are
+   * compared as strings, so `7` and `'7'` are one key. A key function that
+   * throws fails the call as `kind: 'network'`, with what it threw as
+   * `error.body`, and no request is sent.
+   *
    * @default false (dedupe is opt-in)
    */
-  dedupe?: boolean
+  dedupe?: boolean | ((params: TParams) => string | number)
 
   /**
    * Send one network request for identical concurrent calls, instead of one
@@ -906,8 +919,12 @@ export type OperationType = 'query' | 'mutation'
  * The `operation` field holds the GraphQL document string. It is sent to the
  * server under the key `"query"` (per the GraphQL over HTTP spec), but is
  * named `operation` here to make clear it can be a query or mutation.
+ *
+ * `TVariables` types the argument of a {@link OperationConfig.dedupe} key
+ * function, and nothing else. `new Operation<TVariables, …>` passes it. The
+ * `any` default keeps a bare `OperationConfig`, and every stored config, assignable.
  */
-export interface OperationConfig {
+export interface OperationConfig<TVariables = any> {
   /** The GraphQL document string. Sent as `{ query: ... }` on the wire. */
   operation: string
 
@@ -942,9 +959,16 @@ export interface OperationConfig {
    * If a new call to this operation starts while a previous one is still
    * pending, the previous request is automatically aborted.
    *
+   * A function instead of `true` gives each call a key, from the variables
+   * the call was made with (before any middleware): a call cancels only the
+   * in-flight call with the same key, and calls with different keys run side
+   * by side. Keys are compared as strings. A key function that throws fails
+   * the call as `kind: 'network'`, with what it threw as `error.body`, and no
+   * request is sent.
+   *
    * @default false
    */
-  dedupe?: boolean
+  dedupe?: boolean | ((variables: TVariables) => string | number)
 
   /**
    * Join an identical operation already in flight instead of sending your own.

@@ -77,13 +77,25 @@ api.searchUsers({ q: 'he' })   // ends with kind 'abort'
 api.searchUsers({ q: 'hel' })  // this one completes
 ```
 
-- **It works per endpoint.** A call to one endpoint never cancels a call to another.
+- **It works per endpoint.** A call to one endpoint never cancels a call to another. To cancel per params instead, give `dedupe` a key ([Dedupe by key](#dedupe-by-key)).
 - **Copies from [`withHeaders()`](/reference/withheaders/) that add the same headers dedupe together**, and copies with different headers never cancel each other's calls. `{ dedupe: false }` turns it off for a copy.
 - **A replaced call ends with `kind: 'abort'`**, so your code can ignore it.
 - **It works together with your own signal and a `timeout`.** Whichever fires first ends the call.
 - It can't be combined with [`share`](/guide/sharing-identical-requests/), which does the opposite.
 
 [Search as you type](/recipes/search-as-you-type/) builds a search box on `dedupe`, and shows that an older search can't land after a newer one.
+
+### Dedupe by key
+
+Sometimes one endpoint serves several independent loads. A board with a "Show more" button per column calls one endpoint with each column's key, and with `dedupe: true` a load in one column would cancel the load in another. Give `dedupe` a function instead, and it cancels only calls with the same key:
+
+<Example name="dedupe-key" />
+
+- **The key comes from the params you call with**, before any middleware runs. Its argument has the endpoint's params type.
+- **Keys are compared as strings**, so `7` and `'7'` are one key. Return a string or a number.
+- **On a GraphQL operation the function gets the variables:** `dedupe: (variables) => variables.column`.
+- **A key function that throws fails the call** with `kind: 'network'` and what it threw as `error.body`. No request is sent, and `onError` is called.
+- The other rules above stay the same: `withHeaders()` copies, `{ dedupe: false }`, your signal and `timeout`, and no `share`.
 
 ## When a middleware is stuck
 

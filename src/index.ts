@@ -32,7 +32,7 @@ export type { PaginateOptions, Pages } from './paginate.js'
 export { poll, pollUntil } from './poll.js'
 
 /** Options and the endpoint shape for `poll`. */
-export type { Pollable, PollOptions, PollUntilOptions } from './poll.js'
+export type { Pollable, PollParams, PollOptions, PollUntilOptions } from './poll.js'
 
 /** A pager over a paginated endpoint: numbered, cursor-based or an infinite list, with a state a UI can subscribe to. */
 export { createPager } from './pager.js'

@@ -344,7 +344,7 @@ type SchemaConflictGuard<TSchema, TResponse> =
 export function defineRequest<TResponse = unknown, TExtra extends object = {}>() {
   return <TPath extends string, TRT extends ResponseType | undefined,
           TSchema extends StandardSchemaV1<any> | undefined = undefined>(
-    config: Omit<RequestConfig, 'schema'> & { path: TPath; responseType?: TRT; schema?: TSchema }
+    config: Omit<RequestConfig<Id<PathParams<TPath> & TExtra>>, 'schema'> & { path: TPath; responseType?: TRT; schema?: TSchema }
       & EmptyBodyGuard<TRT, TResponse>
       & SchemaConflictGuard<TSchema, TResponse>
       & FragmentGuard<TPath>
