@@ -8,6 +8,39 @@ For the full record of what changed in each release, see [CHANGELOG.md](./CHANGE
 
 ---
 
+## Upgrading to 5.5.0
+
+Most apps need no changes. Check the items below that apply to you.
+
+- **A GraphQL client that relies on retried mutations.** `retryMiddleware` now sends a mutation once. Pass
+  `mutations: true` to retry mutations as before, either on the client's retry or only on the operations that are safe
+  to send twice.
+- **A GraphQL cache with `methods: ['POST']` that is meant to cache mutations.** It no longer does. Pass
+  `mutations: true` as well.
+- **Code that edits data from a cached call.** Cached `data` is frozen, so editing it throws a `TypeError`. Copy it
+  first (`[...data].sort()`, `{ ...data, name }`). That includes a middleware outside the cache, such as client
+  middleware over an endpoint's cache, that transforms `data` in place: the call now fails with `kind: 'middleware'`.
+  Return new data instead, as in `{ ...result, data: transform(result.data) }`. Freezing works in place, so an object
+  reachable from `data` that the app also holds, such as a fixture or a schema default, is frozen too.
+- **A call that skips the cache to keep its answer out of it.** `skipMiddleware: [cache]` now stores a successful
+  answer in place of the cached one. Nothing replaces the old behavior, and no use for it is known.
+- **A test that compares `error.request` whole.** `ApiError.request` has a new `name` field: the key of the endpoint or
+  operation, or `''` on an error built outside a call. Add it to the expected object:
+
+```ts
+// Before
+expect(result.error!.request).toEqual({ method: 'GET', url: 'https://api.example.com/users/1', params: { id: 1 } })
+
+// After
+expect(result.error!.request).toEqual({ method: 'GET', url: 'https://api.example.com/users/1', params: { id: 1 }, name: 'getUser' })
+```
+
+- **`poll` or `pollUntil` params with a field named `bind`.** A plain params object with a `bind` field no longer
+  compiles. Pass a function that returns it instead, `() => ({ bind })`. A caller that passes a function gets a poll of
+  its own rather than sharing one.
+
+---
+
 ## Upgrading to 5.4.0
 
 No action needed. 5.4.0 adds `createPager()` for numbered, cursor and infinite-scroll pagination, and `truncated` on what `paginate` returns. `paginate`'s return type is now `Pages<R>`, a subtype of the async generator it was before, so existing code compiles unchanged.

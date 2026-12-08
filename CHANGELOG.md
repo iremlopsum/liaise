@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.5.0] — 2026-12-08
+
+The GraphQL client now knows a query from a mutation, and retries and caches leave mutations alone. Also adds `queueMiddleware`, `dedupe` by key, `poll` params that change, and `errorResult` for every error kind. A call that skips a cache now refreshes it, and cached data is frozen; see [MIGRATION.md](./MIGRATION.md#upgrading-to-550).
+
+### Added
+
+- **Query or mutation, decided once per GraphQL operation.** A split client goes by the record (`queries` or `mutations`), and a flat client by each document's first keyword, read when the client is built. A document liaise can't read, such as a `subscription`, counts as a mutation, the side that is never retried or cached by default. Middleware reads it as `ctx.operationType` ([Query or mutation](https://iremlopsum.github.io/liaise/reference/middlewarecontext/#query-or-mutation)).
+- **`error.request.name` and `error.request.operationType`.** `name` is the key you gave the endpoint or operation, on both clients, and `''` on an error built outside a call. `operationType` is on GraphQL errors. Neither holds variables, so both are safe to send to an error tracker ([Which call failed](https://iremlopsum.github.io/liaise/guide/handling-errors/#which-call-failed)).
+- **`createGraphQL({ timeout: { queries, mutations } })`** sets a default deadline per operation type. A side left out has none, so `{ queries: 45_000 }` gives mutations no deadline unless they set their own ([Queries only](https://iremlopsum.github.io/liaise/guide/cancelling-deadlines-and-stale-requests/#queries-only)).
+- **`retryMiddleware({ methods })`** retries only the methods listed, compared without regard to case. A call with any other method is sent once, and `retryOn` isn't asked about it (#32, [Retry only what is safe to send twice](https://iremlopsum.github.io/liaise/guide/retries-caching-and-logging/#retry-only-what-is-safe-to-send-twice)).
+- **`queueMiddleware({ key })`** in `liaise/middleware` sends calls with the same key one at a time, in the order they reach it. The default is one line per endpoint, and on GraphQL one per operation type as well. A failure doesn't hold up the line. The wait counts against the call's `timeout`, a call canceled or timed out while it waits ends as `'abort'` or `'timeout'` without being sent, and `result.retry()` joins the back (#30, [Send writes in order](https://iremlopsum.github.io/liaise/guide/retries-caching-and-logging/#send-writes-in-order)).
+- **`dedupe` takes a key function:** `(params) => key` on an endpoint, `(variables) => key` on an operation. A call then cancels only the in-flight call with the same key. Keys are compared as strings and computed from the caller's params before any middleware runs. A key function that throws fails the call with `kind: 'network'`, and nothing is sent (#29, [Dedupe by key](https://iremlopsum.github.io/liaise/guide/cancelling-deadlines-and-stale-requests/#dedupe-by-key)).
+- **`poll` and `pollUntil` take `params` as a function** of the latest successful `Result` (`undefined` before the first), called before each request, so each request can ask from where the last answer left off. A caller that passes a function polls alone. If the function throws or returns something that isn't an object, that request fails with `kind: 'middleware'` and nothing is sent: `poll` backs off, and `pollUntil` ends (#31, [Params that change](https://iremlopsum.github.io/liaise/guide/polling/#params-that-change)).
+- **`errorResult({ kind, ... })`** in `liaise/testing` builds any error kind (`'http'`, `'parse'`, `'network'`, `'timeout'`, `'abort'`, `'middleware'`) in the shape the client returns for it, with `status`, `statusText`, `body`, `headers`, `request` and `partialData` where the kind has them ([errorResult for each kind](https://iremlopsum.github.io/liaise/reference/liaisetesting/#errorresult-for-each-kind)).
+- **New exports:** the types `GraphQLTimeouts`, `OperationType` and `PollParams` from `liaise`; `queueMiddleware` and the type `QueueOptions` from `liaise/middleware`; the types `ErrorResultOptions` and `ErrorResultRequest` from `liaise/testing`.
+
+### Changed
+
+- **`retryMiddleware` no longer retries GraphQL mutations.** It retries queries and sends a mutation once, without asking `retryOn`. `mutations: true` brings back the old behavior, on the client's retry or on one operation's ([GraphQL mutations are never retried](https://iremlopsum.github.io/liaise/guide/retries-caching-and-logging/#graphql-mutations-are-never-retried)).
+- **`cacheMiddleware` never caches a GraphQL mutation,** even with `methods: ['POST']`, unless you also pass `mutations: true`.
+- **`skipMiddleware: [cache]` refreshes the entry.** The call goes to the network, and a successful answer replaces the cached one. Before, nothing was stored. A failed refresh keeps the old entry, and `debug` logs the refresh as `REFRESH` ([Cache repeated reads](https://iremlopsum.github.io/liaise/guide/retries-caching-and-logging/#cache-repeated-reads)).
+- **Cached data is frozen.** The `data` of a cached result is deep-frozen (plain objects and arrays only), and every hit returns that one object, so editing it throws a `TypeError`. A middleware outside the cache that edits `data` in place now fails the call with `kind: 'middleware'`.
+- **`ApiError.request` has a `name` field.** A test that compares `error.request` with `toEqual({ method, url, params })` needs `name` added.
+- **Types.** `RequestConfig` and `OperationConfig` take an optional type parameter (`TParams` and `TVariables`, default `any`) that types the key function's argument. `poll` and `pollUntil` are overloaded, and in the plain form a params object with a field named `bind` no longer compiles: that constraint is what stops TypeScript before 5.1 from taking a params function as plain params.
+
+### Fixed
+
+- **A split client's query and mutation with the same name shared a cache entry.** The cache key now includes the operation type.
+- **An older identical read that finished after a refresh replaced the refreshed entry.** It no longer does.
+- **A reply in flight when `clear()` was called was stored.** It is dropped now, so a request sent before logout can't refill the cache.
+- **Replacing an entry in a full cache evicted another entry.**
+- **`errorResult(204)`, `205` and `304` threw a `TypeError`,** because a `Response` with those statuses can't have a body. They now build a `Response` without one and keep the body you passed in `error.body`. `errorResult(0)` builds a `'network'` error instead of throwing a `RangeError`.
+
+### Documentation
+
+- Pagination states what the pager already did, each point now pinned by a test: a move updates `state` before it returns, `target === page` while a refresh loads, an abort with a move in flight notifies once more (unsubscribe first to stop silently), the pager has no cache `clear()` (make a new pager), and an endpoint's `cacheMiddleware` answers `refresh()` unless the pager's options skip it. The testing guide has a section on testing a pager ([Stopping a pager](https://iremlopsum.github.io/liaise/guide/pagination/#stopping-a-pager), [Testing a pager](https://iremlopsum.github.io/liaise/guide/testing-your-code/#testing-a-pager)).
+- The docs site has Markdown copies for agents: `/llms.txt`, `/llms-full.txt`, and a `.md` copy of every docs page, linked from the page as "View as Markdown".
+
+Sizes, gzipped: a REST-only import is 7.1 kB (was 7.0 kB), 9.7 kB with `poll` and `pollUntil` (was 9.4 kB), and 10.0 kB with `createPager` (was 9.9 kB). A GraphQL-only import (`createGraphQL`, `Operation`, `gql`) is 5.4 kB, measured for the first time. The core entry is 14.5 kB (was 13.7 kB), and 16.3 kB with all the middleware (was 15.0 kB).
+
 ## [5.4.0] — 2026-11-09
 
 Adds `createPager()`, which holds the page a screen shows, and `truncated` on what `paginate` returns, which tells a walk that `maxPages` cut short from one that finished.
@@ -1276,6 +1316,7 @@ Initial release of the rewritten client. Reconstructed from the release commit
   `ArrayBuffer` and strings
 - Response parsing as `json`, `text`, `blob`, `arrayBuffer` or `formData`
 
+[5.5.0]: https://github.com/iremlopsum/liaise/compare/v5.4.0...v5.5.0
 [5.4.0]: https://github.com/iremlopsum/liaise/compare/v5.3.1...v5.4.0
 [5.3.1]: https://github.com/iremlopsum/liaise/compare/v5.3.0...v5.3.1
 [5.3.0]: https://github.com/iremlopsum/liaise/compare/v5.2.1...v5.3.0
