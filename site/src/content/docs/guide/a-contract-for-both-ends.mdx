@@ -18,6 +18,8 @@ On the server, check what arrives with the same schema. The client sends params 
 - **A field's type is what the client sends:** the schema's input type. A `transform` changes what the server gets, not what the client sends, so `z.string().transform(...)` stays a `string`.
 - **Where the input is `unknown`, the output type is used.** Path and query values arrive as strings, so their schemas coerce, and `z.coerce.number()` accepts anything. Its output, `number`, is what the client should send.
 - **A field with a default is optional,** because the server fills it in. `z.coerce.number().default(20)` makes `limit?: number`.
+- **An array of coerced values takes its output type too,** for a repeated query key: `z.array(z.coerce.number())` makes `number[]`.
+- **Only the top-level fields are mapped,** since params are flat. A coerced field inside a nested object, or on only some branches of a union, stays `unknown`: write that param's type by hand.
 - **The schema needs an input type.** Zod, Valibot and ArkType declare one. For a schema that doesn't, `ParamsOf` gives the schema's output type.
 - **The client doesn't validate its params.** They're typed already, and validating would cost every call. The server validates, with the schema the type came from.
 

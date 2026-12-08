@@ -62,9 +62,9 @@ const entries = {
 // 5.5.0 (piece 8, queueMiddleware) adds 197 B to the middleware entry (measured on top of piece 7:
 // core + middleware 16500 → 16697 B). Every other row is unchanged. No budget raised.
 // Server track Phase 1 (declared errors, #37): the code check in REST's error branch, the text
-// read for non-JSON endpoints, and ApiError's code/payload (measured: REST only 7301 → 7477 B,
-// GraphQL only 5560 → 5591 B, core + polling 9949 → 10113 B, core + pager 10251 → 10403 B, core
-// entry 14849 → 15064 B, core + middleware 16697 → 16920 B, core + testing 16069 → 16320 B).
+// read for non-JSON endpoints, and ApiError's code/payload (measured: REST only 7301 → 7498 B,
+// GraphQL only 5560 → 5591 B, core + polling 9949 → 10131 B, core + pager 10251 → 10425 B, core
+// entry 14849 → 15094 B, core + middleware 16697 → 16943 B, core + testing 16069 → 16349 B).
 // ParamsOf is types only. Raised: core entry 14900 → 15800.
 const budgets = { 'REST only': 7700, 'GraphQL only': 5900, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 15800, 'core + middleware': 17100, 'core + testing': 16700 }
 

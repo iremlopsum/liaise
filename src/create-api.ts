@@ -163,6 +163,24 @@ const sentStreams = new WeakSet<ReadableStream>()
 const EMPTY_JSON_BODY: unique symbol = Symbol('liaise.emptyJsonBody')
 
 /**
+ * A declared error (`RequestConfig.errors`) in an HTTP error's decoded body:
+ * the body is an object whose string `code` the endpoint declares with this
+ * response's status. Anything else is not one, and the error stays as it was.
+ */
+function declaredErrorOf(
+  declared: Readonly<Record<string, number>>,
+  status: number,
+  body: unknown
+): { code: string; payload: unknown } | undefined {
+  // A parsed array, string or number has no own `code`, so this needs no shape check.
+  const code = (body as { code?: unknown } | null | undefined)?.code
+  // Own keys only, so a code such as 'toString' never matches Object.prototype.
+  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(declared, code) && declared[code] === status
+    ? { code, payload: (body as { payload?: unknown }).payload }
+    : undefined
+}
+
+/**
  * This caller's own copy of the body, decoded from the one shared read.
  * Throws what reading or parsing threw, so the call sites' existing try/catch
  * blocks keep classifying failures as before.
@@ -187,24 +205,6 @@ const EMPTY_JSON_BODY: unique symbol = Symbol('liaise.emptyJsonBody')
  *   falls back to text for one.
  * @returns The decoded body (type depends on responseType).
  */
-/**
- * A declared error (`RequestConfig.errors`) in an HTTP error's decoded body:
- * the body is an object whose string `code` the endpoint declares with this
- * response's status. Anything else is not one, and the error stays as it was.
- */
-function declaredErrorOf(
-  declared: Readonly<Record<string, number>>,
-  status: number,
-  body: unknown
-): { code: string; payload: unknown } | undefined {
-  // A parsed array, string or number has no own `code`, so this needs no shape check.
-  const code = (body as { code?: unknown } | null | undefined)?.code
-  // Own keys only, so a code such as 'toString' never matches Object.prototype.
-  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(declared, code) && declared[code] === status
-    ? { code, payload: (body as { payload?: unknown }).payload }
-    : undefined
-}
-
 function decodeBody(exchange: Exchange, responseType: ResponseType = 'json'): unknown {
   if (exchange.readFailed) throw exchange.readError
   switch (responseType) {
@@ -893,6 +893,8 @@ export function createApi<TRequests extends Record<string, Request<any, any>>>(
                   // catch — `sendExchange` throws it as an AbortedRead, and the
                   // outer catch classifies it by the signal's reason.
                   let body: unknown
+                  // What the code check reads: the body, or its parsed copy on a text endpoint.
+                  let codeBody: unknown
                   try {
                     // 'none' describes the success shape only — it means "this
                     // endpoint returns no body when it succeeds", not "never
@@ -906,12 +908,13 @@ export function createApi<TRequests extends Record<string, Request<any, any>>>(
                       request.config.responseType === 'none' ? 'json' : request.config.responseType
                     if (declares && errorResponseType !== undefined && errorResponseType !== 'json') {
                       // Declared errors: the exchange read this body as text
-                      // whatever the responseType, to look for a code. JSON
-                      // when it parses; otherwise the text, close to what this
-                      // endpoint's own responseType would have given.
+                      // whatever the responseType, to look for a code. A text
+                      // endpoint keeps its text, as without errors; a binary one
+                      // gets the JSON when it parses, else the text.
                       if (exchange.readFailed) throw exchange.readError
                       const text = exchange.body as string
-                      try { body = text ? JSON.parse(text) : text } catch { body = text }
+                      try { codeBody = text ? JSON.parse(text) : text } catch { codeBody = text }
+                      body = errorResponseType === 'text' ? text : codeBody
                     } else {
                       body = decodeBody(exchange, errorResponseType)
                     }
@@ -938,7 +941,7 @@ export function createApi<TRequests extends Record<string, Request<any, any>>>(
                     body,
                     headers: response.headers,
                     request: { method: ctx.request.method, url: ctx.request.url, params, name },
-                    ...(declares ? declaredErrorOf(declared, response.status, body) : undefined)
+                    ...(declares ? declaredErrorOf(declared, response.status, codeBody === undefined ? body : codeBody) : undefined)
                   })
 
                   // retry points to execute() — re-enters the full pipeline

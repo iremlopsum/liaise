@@ -33,6 +33,11 @@ describe('ParamsOf', () => {
     expectTypeOf<ParamsOf<typeof s>>().toEqualTypeOf<{ ids: string }>()
   })
 
+  it('takes an array of coerced values from its output, as a repeated query key sends it', () => {
+    const s = z.object({ ids: z.array(z.coerce.number()), tags: z.array(z.string()).optional() })
+    expectTypeOf<ParamsOf<typeof s>>().toEqualTypeOf<{ ids: number[]; tags?: string[] | undefined }>()
+  })
+
   it('keeps a field that is unknown on both sides unknown', () => {
     const s = z.object({ meta: z.unknown() })
     expectTypeOf<ParamsOf<typeof s>>().toEqualTypeOf<{ meta: unknown }>()

@@ -121,10 +121,19 @@ describe('declared errors', () => {
     expect(text.error).toMatchObject({ kind: 'http', status: 410, body: 'gone for good' })
   })
 
-  it('reads a declared error on a text endpoint', async () => {
+  it('reads a declared error on a text endpoint, and keeps the body as text', async () => {
     fetchMock.mockResolvedValue(json(410, { code: 'gone', payload: null }))
     const { error } = await api.readText({ id: 't1' })
-    expect(error).toMatchObject({ code: 'gone', payload: null })
+    expect(error).toMatchObject({ code: 'gone', payload: null, body: '{"code":"gone","payload":null}' })
+  })
+
+  it('leaves an undeclared error body on a text endpoint the text it was', async () => {
+    fetchMock.mockResolvedValue(json(404, { message: 'no such text' }))
+    const a = await api.readText({ id: 't1' })
+    expect(a.error).toMatchObject({ kind: 'http', status: 404, body: '{"message":"no such text"}' })
+    fetchMock.mockResolvedValue(new Response('404', { status: 404 }))
+    const b = await api.readText({ id: 't1' })
+    expect(b.error!.body).toBe('404')
   })
 
   it('lets retryMiddleware retry a declared 5xx like any 5xx', async () => {
