@@ -212,6 +212,11 @@ export function createGraphQL(config: any): any {
           // dedupeController doubles as the "already registered" flag: it is
           // set on the first attempt that reaches core() and survives across
           // retries, which keeps registration once per execute().
+          // What dedupe keys this call by: see the same step in create-api.ts.
+          const dedupeBy = operation.config.dedupe
+          const dedupeLane = typeof dedupeBy === 'function' && copy.dedupe
+            ? `${lane}${copy.lane}\u0001${String(dedupeBy(variables))}`
+            : lane + copy.lane
           // Resolve the deadline: per-call, then per-operation, then the
           // client's — the first defined level wins, and non-positive there
           // means none. The signal is created once here — not inside core() —
@@ -224,11 +229,6 @@ export function createGraphQL(config: any): any {
           // this budget when it is the operation's or the client's — the one
           // a shared request also has — and undefined when a per-call timeout
           // set this caller's own. See the same step in create-api.ts.
-          // What dedupe keys this call by: see the same step in create-api.ts.
-          const dedupeBy = operation.config.dedupe
-          const dedupeLane = typeof dedupeBy === 'function' && copy.dedupe
-            ? `${lane}${copy.lane}\u0001${String(dedupeBy(variables))}`
-            : lane + copy.lane
           const { signal: callerSignal, endpointDeadline } = callBudget(
             options.timeout,
             operation.config.timeout,

@@ -207,6 +207,45 @@ describe('dedupe by key: GraphQL', () => {
     expect(answer).not.toHaveBeenCalled()
   })
 
+  it('reads the variables the call was made with, before middleware, and again on retry()', async () => {
+    const key = vi.fn((v: { column: string }) => v.column)
+    const rewrite: Middleware = (ctx, next) => {
+      ctx.request.params = { column: 'rewritten' }
+      return next()
+    }
+    const op = new Operation<{ column: string }, unknown>({ operation: gql`query Q { q }`, dedupe: key })
+    const graph = createGraphQL({ endpoint, middleware: [rewrite], operations: { op } })
+    const variables = { column: 'a' }
+    const first = graph.op(variables)
+    await tick()
+    f.calls[0].resolve()
+    const again = (await first).retry()
+    await tick()
+    f.calls[1].resolve()
+    await again
+    expect(key).toHaveBeenCalledTimes(2)
+    expect(key.mock.calls[0][0]).toBe(variables)
+  })
+
+  it('keeps copies apart by headers, and never calls the key through { dedupe: false }', async () => {
+    const key = vi.fn((v: { column: string }) => v.column)
+    const op = new Operation<{ column: string }, unknown>({ operation: gql`query Q { q }`, dedupe: key })
+    const graph = createGraphQL({ endpoint, operations: { op } })
+    const alice = withHeaders(graph, { cookie: 's=alice' })
+    const alice2 = withHeaders(graph, { cookie: 's=alice' })
+    const loose = withHeaders(graph, { cookie: 's=alice' }, { dedupe: false })
+    const original = graph.op({ column: 'a' })
+    const a1 = alice.op({ column: 'a' })
+    await tick()
+    const a2 = alice2.op({ column: 'a' })
+    const l = loose.op({ column: 'a' })
+    await tick()
+    expect(f.calls.map(c => c.signal.aborted)).toEqual([false, true, false, false])
+    expect(key).toHaveBeenCalledTimes(3)
+    f.calls[0].resolve(); f.calls[2].resolve(); f.calls[3].resolve()
+    await Promise.all([original, a1, a2, l])
+  })
+
   it('still refuses share with a key function at createGraphQL', () => {
     expect(() => createGraphQL({ endpoint, operations: { cards: columnOp({ share: true }) } })).toThrow(/share and dedupe/)
   })
