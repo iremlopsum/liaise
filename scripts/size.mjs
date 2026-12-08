@@ -48,6 +48,10 @@ const entries = {
 // every entry gets a row (rule E-4 of the server track). The piece added 295 B to it (measured:
 // 15602 → 15897 B); every other row is unchanged (REST only 7261 B, core entry 14667 B, the same
 // on main).
+// 5.5.0 (piece 7, poll params that change): the params function and the last success in
+// poll.ts (measured: core + polling 9803 → 9894 B, core entry 14667 → 14758 B, core +
+// middleware 16335 → 16424 B, core + testing 15897 → 15986 B). REST only and core + pager are
+// unchanged. No budget raised.
 const budgets = { 'REST only': 7700, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 14900, 'core + middleware': 17100, 'core + testing': 16700 }
 
 let failed = false
