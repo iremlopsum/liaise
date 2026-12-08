@@ -13,7 +13,7 @@ Each entry point is a separate import, and your bundler leaves out what you don'
 | REST plus `poll` and `pollUntil` | 9.6 kB |
 | REST plus `createPager` | 10.0 kB |
 | the whole core entry, GraphQL included | 14.3 kB |
-| the core entry plus all of `liaise/middleware` | 15.9 kB |
+| the core entry plus all of `liaise/middleware` | 16.1 kB |
 
 [How it compares](/compare/) takes the REST-only figure from the comparison, which bundles one JSON GET, call site included, with the liaise version named on that page. It can differ from the first row above, which is measured on this version's entry points.
 
@@ -61,9 +61,11 @@ Each entry point is a separate import, and your bundler leaves out what you don'
 | ------ | ---- | ---------- |
 | `retryMiddleware` | function | Returns a middleware that retries failed calls ([RetryOptions](/reference/built-in-middleware-options/#retryoptions)). |
 | `cacheMiddleware` | function | Returns a middleware that caches successes in memory ([Cache options](/reference/built-in-middleware-options/#cache-options)). |
+| `queueMiddleware` | function | Returns a middleware that sends calls with the same key one at a time, in order ([Queue options](/reference/built-in-middleware-options/#queue-options)). |
 | `logMiddleware` | middleware | Logs each call to the console. Use it as it is, or call it with options ([Log options](/reference/built-in-middleware-options/#log-options)). |
 | `RetryOptions`, `RetryInfo` | type | The options of `retryMiddleware`, and the argument to `onRetry`. |
 | `CacheMiddleware` | type | What `cacheMiddleware()` returns, a `Middleware` with `clear()`. |
+| `QueueOptions` | type | The options of `queueMiddleware`. |
 | `LogMiddleware` | type | The type of `logMiddleware`, a `Middleware` you can also call with `LogOptions`. |
 
 ## liaise/testing

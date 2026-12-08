@@ -1,14 +1,14 @@
 ---
 title: "Retries, caching and logging"
-description: "Retry failed calls with retryMiddleware, keep repeated reads with cacheMiddleware, and see every call with the client's log option."
+description: "Retry failed calls with retryMiddleware, keep repeated reads with cacheMiddleware, send writes in order with queueMiddleware, and see every call with the client's log option."
 order: 8
 ---
-This page covers what liaise has built in beyond the core: retries, caching and logging. Read it when a backend fails now and then, when the same read repeats often, or when you want to see every call while you build.
+This page covers what liaise has built in beyond the core: retries, caching, a queue and logging. Read it when a backend fails now and then, when the same read repeats often, when writes must reach the server in order, or when you want to see every call while you build.
 
-Some failures go away when you try again. Some reads repeat often enough to keep. And while you build, you want to see every call. Retries and caching are middleware, imported from a separate entry point:
+Some failures go away when you try again. Some reads repeat often enough to keep. Some writes must not overtake each other. And while you build, you want to see every call. Retries, caching and the queue are middleware, imported from a separate entry point:
 
 ```ts
-import { retryMiddleware, cacheMiddleware } from 'liaise/middleware'
+import { retryMiddleware, cacheMiddleware, queueMiddleware } from 'liaise/middleware'
 ```
 
 Logging is the client's `log` option ([Log every call](#log-every-call)).
@@ -85,6 +85,19 @@ const retry = retryMiddleware({
 - **Put a middleware that adds a unique header to each call after `cacheMiddleware`.** A request ID added before it makes every call look new, and nothing is ever cached. Client middleware always runs before endpoint middleware, so either list the request-ID middleware on the endpoint after the cache, or put the cache on the client before it.
 - **Entries last 5 minutes, and the store keeps 50 by default.** The oldest entry is dropped first. Set `ttl` and `maxSize` to change that, and `debug` to log hits, misses and refreshes ([Cache options](/reference/built-in-middleware-options/#cache-options)).
 - To merge identical calls made at the same time without keeping anything, use [`share`](/guide/sharing-identical-requests/) instead.
+
+## Send writes in order
+
+`queueMiddleware()` sends calls with the same key one at a time, in the order they reach it. A call is sent only once every earlier call in its line has settled. Use it when a later write is built on an earlier one, such as moving cards on a board, where each move is placed between neighbors that the move before it changed:
+
+<Example name="queue" />
+
+- **The default key is one line per endpoint.** Pass `key` to choose the line yourself: `() => 'board'` puts every endpoint that uses this queue in one line, and a key read from `ctx.request.params`, such as the board's id, gives each board its own ([Queue options](/reference/built-in-middleware-options/#queue-options)).
+- **A failure doesn't hold up the line.** The next call goes once the one ahead has settled, whether it succeeded or not.
+- **Waiting counts against the call's `timeout`, and its signal still works while it waits.** A call cancelled or timed out in the line leaves it with `kind: 'abort'` or `kind: 'timeout'`, and nothing is sent. The calls behind it still wait for the calls ahead of it.
+- **`result.retry()` joins the back of the line.** List the queue before `retryMiddleware` (`middleware: [queue, retryMiddleware()]`), and a call's retries keep its place.
+- **Each `queueMiddleware()` has its own lines,** the way each `cacheMiddleware()` has its own store. A call that passes the queue in `skipMiddleware` is sent outside the line.
+- **Don't combine it with [`dedupe`](/guide/cancelling-deadlines-and-stale-requests/#drop-stale-calls-with-dedupe) on one endpoint.** `dedupe` cancels the call in flight when the next one is sent, which defeats the waiting. [`share`](/guide/sharing-identical-requests/) joins the call in flight, and the queue makes the next one wait.
 
 ## Log every call
 

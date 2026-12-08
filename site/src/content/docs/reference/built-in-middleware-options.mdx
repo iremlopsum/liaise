@@ -1,6 +1,6 @@
 ---
 title: "Built-in middleware options"
-description: "Every option of retryMiddleware, cacheMiddleware and logging, with its type, its default and what it does."
+description: "Every option of retryMiddleware, cacheMiddleware, queueMiddleware and logging, with its type, its default and what it does."
 order: 9
 ---
 This page lists the options of the middleware in `liaise/middleware`, and of the clients' `log` option. Look here when you tune retries, the cache or logging. [Retries, caching and logging](/guide/retries-caching-and-logging/) shows when to use each one.
@@ -46,6 +46,16 @@ The default `retryOn` retries only a 5xx. A 4xx, a 429 and a network error come 
 | `mutations` | `boolean` | `false` | Cache GraphQL mutations too. With `false`, a mutation goes straight to the network and is never stored, even with `methods: ['POST']`. The operation type is part of the key either way, so a query and a mutation with the same name never share an entry. |
 
 Only successes are stored, and their `data` is frozen. `clear()` empties the store, and no call already in flight stores after it. Passing the middleware in `skipMiddleware` refreshes the entry: the call goes to the network, and a success replaces it ([Cache repeated reads](/guide/retries-caching-and-logging/#cache-repeated-reads)). What goes into the key is under [Cache key](/reference/behaviour-in-detail/#cache-key).
+
+## Queue options
+
+`queueMiddleware(options)` returns a middleware. Each call makes its own lines.
+
+| Option | Type | Default | What it does |
+| ------ | ---- | ------- | ------------ |
+| `key` | `(ctx: MiddlewareContext) => string` | one line per endpoint | Which line a call joins. Calls with the same key are sent one at a time, in the order they reach the middleware. The default is the endpoint's name, and on GraphQL its operation type as well, so a query and a mutation with the same name keep separate lines. A `key` that throws fails that call with `kind: 'middleware'`, and the call never joins a line. |
+
+A call is sent once every earlier call in its line has settled, success or failure. Its signal and `timeout` still apply while it waits: a call that ends in the line leaves it with `kind: 'abort'` or `'timeout'`, without being sent ([Send writes in order](/guide/retries-caching-and-logging/#send-writes-in-order)).
 
 ## Log options
 

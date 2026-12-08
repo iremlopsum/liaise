@@ -43,7 +43,7 @@ How the shared request's own deadline, its timeouts and retries work is under [S
 ## When not to share
 
 - **Think before you set `share` on a write.** Two identical writes at the same moment become one, so adding the same item to a cart twice at once adds it once. That suits a refresh-style call, such as the [token refresh](/recipes/add-an-auth-header-and-refresh-the-token-on-a-401/), and rarely other writes.
-- **`share` joins the call already running. [`dedupe`](/guide/cancelling-deadlines-and-stale-requests/#drop-stale-calls-with-dedupe) cancels it.** Setting both on one endpoint throws when you create the client, so you find the mistake straight away.
+- **`share` joins the call already running. [`dedupe`](/guide/cancelling-deadlines-and-stale-requests/#drop-stale-calls-with-dedupe) cancels it.** Setting both on one endpoint throws when you create the client, so you find the mistake straight away. To make the next call wait for the one running instead, use [`queueMiddleware`](/guide/retries-caching-and-logging/#send-writes-in-order).
 
 ## On a server
 

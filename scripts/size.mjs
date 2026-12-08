@@ -48,6 +48,8 @@ const entries = {
 // every entry gets a row (rule E-4 of the server track). The piece added 295 B to it (measured:
 // 15602 → 15897 B); every other row is unchanged (REST only 7261 B, core entry 14667 B, the same
 // on main).
+// 5.5.0 (piece 8, queueMiddleware) adds 169 B to the middleware entry (measured: core +
+// middleware 16335 → 16504 B). Every other row is unchanged. No budget raised.
 const budgets = { 'REST only': 7700, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 14900, 'core + middleware': 17100, 'core + testing': 16700 }
 
 let failed = false

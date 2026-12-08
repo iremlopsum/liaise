@@ -12,10 +12,14 @@ import type {
   Result, CallOptions, Middleware, MiddlewareContext, ApiConfig, RequestConfig,
   FetchOptions, WithHeadersOptions, PollOptions, PaginateOptions, StandardSchemaV1,
 } from 'liaise'
-import { retryMiddleware, logMiddleware, cacheMiddleware } from 'liaise/middleware'
+import { retryMiddleware, logMiddleware, cacheMiddleware, queueMiddleware } from 'liaise/middleware'
+import type { QueueOptions } from 'liaise/middleware'
 import { mockFetch, jsonResponse, successResult, errorResult } from 'liaise/testing'
 
 type User = { id: string; name: string }
+const queueBy: QueueOptions = { key: ctx => ctx.requestName }
+// @ts-expect-error — a key is a string
+queueMiddleware({ key: () => 1 })
 type Page = { items: User[]; next: string | null }
 
 const auth: Middleware = async (ctx: MiddlewareContext, next) => {
@@ -28,7 +32,7 @@ const api = createApi({
   headers: { 'X-Client': 'web' },
   timeout: 5_000,
   fetchOptions: { credentials: 'include' },
-  middleware: [auth, retryMiddleware(2), logMiddleware(), cacheMiddleware({ ttl: 1_000 })],
+  middleware: [auth, queueMiddleware(queueBy), retryMiddleware(2), logMiddleware(), cacheMiddleware({ ttl: 1_000 })],
   requests: {
     getUser: defineRequest<User>()({ method: 'GET', path: '/users/:id' }),
     search: defineRequest<User[], { q: string }>()({ method: 'GET', path: '/users', dedupe: true }),
