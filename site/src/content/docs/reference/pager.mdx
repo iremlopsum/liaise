@@ -17,8 +17,8 @@ Creating a pager sends nothing; `load()` opens it. `createPager` never throws. C
 
 | Option | Type | Default | What it does |
 | ------ | ---- | ------- | ------------ |
-| `cache` | `boolean` | `true` | Keeps the pages it has shown, so going back to one shows it without a request. Only successes are kept. A numbered pager keys them by page number, a cursor pager by their place in the pages it has seen. `refresh()` replaces the shown page's entry, and `setParams` forgets them all. With `false`, every visit sends a request; a cursor pager still remembers each page's params, so Previous works. |
-| `signal` | `AbortSignal` | — | Stops the pager. The request in flight is cancelled, `loading` ends, and `error` and the shown page stay as they were. That move and every later one resolve with `kind: 'abort'`, whose `body` is the signal's `reason`, and send nothing. With a signal that is already aborted, `load()` sends nothing. It isn't passed to the requests as it is: each request gets a signal of its own that it also follows. |
+| `cache` | `boolean` | `true` | Keeps the pages it has shown, so going back to one shows it without a request. Only successes are kept. A numbered pager keys them by page number, a cursor pager by their place in the pages it has seen. `refresh()` replaces the shown page's entry, and `setParams` forgets them all. With `false`, every visit sends a request; a cursor pager still remembers each page's params, so Previous works. This is the pager's own cache: a `cacheMiddleware` on the endpoint still answers the pager's requests, `refresh()` included, unless the pager's options pass it in `skipMiddleware` ([A cache on the endpoint](/guide/pagination/#a-cache-on-the-endpoint)). There's no way to clear it but `setParams`, which also opens page 1; to drop everything, make a new pager. |
+| `signal` | `AbortSignal` | — | Stops the pager. The request in flight is cancelled, `loading` ends, and `error` and the shown page stay as they were. That move and every later one resolve with `kind: 'abort'`, whose `body` is the signal's `reason`, and send nothing. With a signal that is already aborted, `load()` sends nothing. It isn't passed to the requests as it is: each request gets a signal of its own that it also follows. A move in flight when the signal aborts ends with one last change, `loading: false` and `target: null`, which every listener still subscribed gets; unsubscribe first to stop a pager silently ([Stopping a pager](/guide/pagination/#stopping-a-pager)). |
 
 Every other option is one of the [`CallOptions`](/reference/calloptions/), such as `headers`, `timeout` or `middleware`, and goes with every request.
 
@@ -53,11 +53,13 @@ A list always starts at page 1, so it ignores `start`, `from` and `cache`. Every
 
 `pager.state` is a frozen object, and the same object until something changes, so `useSyncExternalStore` can read it directly. A move that changes nothing, such as going to the page already shown from the cache, keeps the same object and calls no listener.
 
+Every move updates `state` before it returns. A move the cache answers has shown its page by then, with `loading` `false`; a move that sends a request has set `loading` and `target` first. So reading `state` right after the call tells the two apart.
+
 | Field | Type | Before `load()` | What it holds |
 | ----- | ---- | --------------- | ------------- |
 | `loading` | `boolean` | `false` | A move is waiting for its reply. |
 | `page` | `number \| null` | `null` | The page `data` belongs to, counted from 1. `null` in a cursor pager opened with `from`, where the number isn't known. In a list, the last page loaded. |
-| `target` | `number \| null` | `null` | The page a move is loading. `null` when nothing is loading, or when the page's number isn't known. |
+| `target` | `number \| null` | `null` | The page a move is loading. `null` when nothing is loading, or when the page's number isn't known. During `refresh()` it's the shown page, so while `loading`, `target === page` is a refresh and anything else is a move. |
 | `params` | `P \| null` | `null` | The params that loaded `data`: what you write to the address. |
 | `data` | `R \| null` | `null` | The shown page. It stays the previous page while the next one loads, and when a move fails. |
 | `error` | `ApiError \| null` | `null` | The last move's error. The next success clears it. A move that was overtaken, or stopped by your `signal`, never sets it. |
@@ -77,7 +79,7 @@ Every move returns a promise that resolves with the `Result` it showed, or the o
 | `goTo(page)` | Opens `page`. | Numbered: `page` isn't a whole number from 1, or is above `pageCount`. Cursor: the pager hasn't shown that page, or opened with `from`. List: always. |
 | `next()` | Opens the page after the one shown, or after the one loading, so two quick clicks move two pages. List: appends the next page; a second `next()` while one is loading returns the same promise. | `hasNext` is `false`, or before `load()`. Cursor: also while a page that hasn't named its next page yet is loading. |
 | `prev()` | Opens the page before the one shown. Cursor: from the pages already seen, or with `prev` before a `from` page. | `hasPrev` is `false`, or before `load()`. List: always. |
-| `refresh()` | Asks for the shown page again, past the cache, and replaces its cache entry. List: asks for pages 1 to `loaded` again, and replaces `items` when the last one arrives. A failed refresh keeps the list and sets `error`. | Before `load()`. |
+| `refresh()` | Asks for the shown page again, past the pager's cache (not past a `cacheMiddleware` on the endpoint), and replaces its cache entry. List: asks for pages 1 to `loaded` again, and replaces `items` when the last one arrives. A failed refresh keeps the list and sets `error`. | Before `load()`. |
 | `setParams(params)` | New base params, such as a filter change: forgets the cache (a cursor pager also forgets the pages it has seen) and opens page 1. List: empties `items` and loads page 1. | Never. |
 | `subscribe(listener)` | Calls `listener`, with no arguments, after each change, and returns the function that unsubscribes. | — |
 
@@ -96,6 +98,8 @@ Every move returns a promise that resolves with the `Result` it showed, or the o
 | a `Result` with `kind: 'middleware'`, whose `body` is a `TypeError` | `createPager` got options it can't use: neither `toParams` nor `next`, or a `signal` that isn't an `AbortSignal`. Nothing is sent. |
 
 When a callback throws, asking again would change nothing, so that `Result`'s `retry()` sends nothing and resolves with the same `Result`.
+
+**`error.request` on the Results the pager builds itself.** When the pager makes the `Result` rather than the endpoint, `error.request` has `method`, `url` and `name` set to `''`, and `params` set to the params of the move. That's the case for a callback that threw, options it can't use, every move of a stopped pager, a move overtaken before it sent anything, and an overtaken move whose endpoint ignored its signal. A liaise endpoint answers an overtaken move with its own abort `Result`, which keeps the endpoint's `method`, `url` and `name`.
 
 `dedupe: true` on the endpoint cancels per endpoint, so a pager move cancels that endpoint's other call in flight. `share: true` works: a pager's request can join an identical call, and a move that is overtaken leaves only the pager's part of it ([When a reply arrives late](/guide/pagination/#when-a-reply-arrives-late)).
 

@@ -73,9 +73,11 @@ Add `items` to either one and it becomes one growing list, for infinite scroll. 
 - **`toParams` builds each page's params** from the page number, counted from 1, and the base params: the ones you passed to `createPager`, which `setParams` replaces. liaise doesn't guess whether your API counts by offset or by page. Give the base params a type with every field `setParams` may add, as the example does with `Params`. Otherwise TypeScript reads their type from the object you pass, and `setParams` with a `q` doesn't compile.
 - **`pageCount` reads how many pages there are** from a result: 230 orders at 25 a page make 10. `hasNext` is `false` on the last page. Without `pageCount`, `state.pageCount` is `null` and `hasNext` stays `true`, because the pager can't know where the list ends.
 - **The shown page stays while the next one loads.** `goTo(3)` sets `loading` and `target: 3`, and `data` and `page` are still page 2's until page 3 arrives. A failed move leaves the shown page as well, with `error` set until the next success.
+- **`target` tells a refresh from a move.** While `refresh()` loads, `target` is the shown page; while a move loads, it's another page. Once the reply arrives, `target` is `null` again either way.
 - **A page that doesn't exist sends nothing.** `goTo(0)`, `goTo(2.5)` and `goTo(11)` of 10 pages resolve with `null`, and so do `prev()` on page 1 and `next()` on the last page.
 - **Two quick clicks on Next move two pages.** `next()` counts from the page that is loading, so two clicks from page 3 land on page 5.
 - **Pages you've seen come back without a request.** Going back to page 2 shows it from the cache, at once. `refresh()` asks for the shown page again and replaces its cache entry, `setParams` forgets every page, and `cache: false` asks on every visit.
+- **Every move updates `state` before it returns.** So reading `state` straight after `goTo(2)` tells you what happened: `loading` is `false` and `page` is 2 when the cache answered, and `loading` is `true` when a request went out.
 - **A filter change is `setParams`.** It opens page 1 with the new base params, so `onFilter('acme')` sends `/orders?offset=0&limit=25&q=acme`. A page of the old filter that was still loading never shows.
 
 ## Previous and Next over cursors
@@ -111,6 +113,23 @@ A pager takes a `createGraphQL` operation as it takes a REST endpoint. Its param
 
 `load()` sends the operation with `{ offset: 0, limit: 25 }`, and `goTo(4)` sends it with `{ offset: 75, limit: 25 }`. `pageCount` reads `totalCount` from the response, so the state shows page 4 of 10, and going back to page 1 comes from the cache.
 
+## A cache on the endpoint
+
+The pager's own cache is all a pager needs. If the endpoint also has a [`cacheMiddleware`](/guide/retries-caching-and-logging/#cache-repeated-reads), that cache answers the pager's requests too, including `refresh()`: the pager asks again, and the middleware hands back its stored page without sending anything. To have every pager request reach the server, skip the middleware in the pager's options:
+
+```ts
+import { createPager } from 'liaise'
+import { cacheMiddleware } from 'liaise/middleware'
+
+const cache = cacheMiddleware() // the instance on the endpoint's middleware
+const pager = createPager(api.listItems, { limit: 50 }, {
+  next: (result, params) => (result.data.cursor ? { ...params, cursor: result.data.cursor } : null),
+  skipMiddleware: [cache],
+})
+```
+
+A skipped `cacheMiddleware` still stores what comes back, so each page the pager loads, and each `refresh()`, also updates the cache for every other caller. The pager's own cache keeps working: going back to a page you've seen sends nothing.
+
 ## With React, Vue and Svelte
 
 `pager.state` is a frozen snapshot that stays the same object until something changes, and `subscribe` returns the function that unsubscribes. That is the shape each framework's own store wrapper expects, so the adapter is a few lines.
@@ -138,5 +157,28 @@ Create the pager outside the component, or once per component instance, and call
 - **Don't give a pager an endpoint with `dedupe: true`** when its other calls must survive. `dedupe` cancels per endpoint, so a pager move cancels the endpoint's other call in flight ([Drop stale calls with dedupe](/guide/cancelling-deadlines-and-stale-requests/#drop-stale-calls-with-dedupe)).
 - **[`share: true`](/guide/sharing-identical-requests/) works.** A pager's request is an ordinary call, so it can join an identical call in flight. When the pager's move is overtaken, only the pager leaves the shared request, and the other caller still gets its result.
 - **Your `signal` stops the pager.** Pass one in the options to stop it, for example when the reader leaves the page. The request in flight is cancelled, `loading` ends, and `error` and the shown page stay as they were. That move, and every move after it, resolves with `kind: 'abort'`, whose `body` is the signal's reason, and sends nothing more. The other [`CallOptions`](/reference/calloptions/), such as `headers` or `timeout`, go with every request.
+
+## Stopping a pager
+
+A pager has no `close()`. Stop it with your `signal`, and unsubscribe first:
+
+```ts
+import { createPager } from 'liaise'
+
+const stop = new AbortController()
+const pager = createPager(api.listItems, { limit: 50 }, {
+  next: (result, params) => (result.data.cursor ? { ...params, cursor: result.data.cursor } : null),
+  signal: stop.signal,
+})
+const unsubscribe = pager.subscribe(() => render(pager.state))
+
+function close() {
+  unsubscribe() // first: the abort's last change never reaches render
+  stop.abort()
+}
+```
+
+- **Why unsubscribe first.** Aborting with a move in flight ends that move with one last change, `loading: false`, and every listener still subscribed gets it. Unsubscribed first, the listener hears nothing more, so a pager you're replacing can't overwrite what the new one shows.
+- **The cache has no `clear()`.** `setParams` forgets the pages, but it also opens page 1. To drop everything a pager holds, such as after a sign-out or when the reader switches accounts, stop it and create a new pager.
 
 **Next:** [Polling](/guide/polling/) asks an endpoint again on an interval, to keep data fresh or to wait until something is done.
