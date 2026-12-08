@@ -51,17 +51,32 @@ type Fixed<T> = [T][T extends any ? 0 : never]
 
 type Unreadable = FormData | Blob | ArrayBuffer | ArrayBufferView | URLSearchParams | ReadableStream
 
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+
+// Request<P> doesn't record which keys came from the path, so this takes every field typed
+// exactly `string | number`, which is what PathParams gives a token the extras don't name.
+// A path value arrives as a string, so a schema field of string, number or both is right for it.
+type PathFieldsAs<P, Q> = {
+  [K in keyof P]: Same<P[K], string | number> extends true
+    ? K extends keyof Q
+      ? true extends Same<Q[K], string> | Same<Q[K], number> | Same<Q[K], string | number> ? Q[K] : P[K]
+      : P[K]
+    : P[K]
+}
+
+type Matches<Q, P> = Same<Q, PathFieldsAs<P, Q>>
+
 /**
  * `unknown` when the input schema fits the definition's params, else a marker property
  * that TypeScript reports as missing, with the reason in its name (defineRequest's guards
- * do the same). Fits: no schema, or `ParamsOf<S>` and `P` assignable both ways.
+ * do the same). Fits: no schema, or `ParamsOf<S>` and `P` assignable both ways, with a
+ * path param's field taking the schema's string or number.
  */
 type InputGuard<S, P> =
   0 extends 1 & P ? unknown
     : [P] extends [Unreadable] ? { __paramsMustBeAPlainObject: P }
       : [S] extends [undefined] ? unknown
-        : [ParamsOf<S>] extends [P]
-          ? [P] extends [ParamsOf<S>] ? unknown : { __inputSchemaDoesNotMatchTheDefinition: [ParamsOf<S>, P] }
+        : Matches<ParamsOf<S>, P> extends true ? unknown
           : { __inputSchemaDoesNotMatchTheDefinition: [ParamsOf<S>, P] }
 
 /**

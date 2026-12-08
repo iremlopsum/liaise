@@ -106,3 +106,39 @@ describe('implement: params a server cannot read', () => {
     })
   })
 })
+
+describe('implement: path params', () => {
+  // The definition doesn't name `id`, so PathParams types it `string | number`.
+  const getNote = defineRequest<Note>()({ method: 'GET', path: '/notes/:id' })
+  const handler = () => ({ data: note })
+
+  it('accepts a schema typing a path param string, a coerced number, or either', () => {
+    implement(getNote, { input: z.object({ id: z.string() }) }, input => {
+      expectTypeOf(input).toEqualTypeOf<{ id: string }>()
+      return handler()
+    })
+    implement(getNote, { input: z.object({ id: z.coerce.number() }) }, input => {
+      expectTypeOf(input).toEqualTypeOf<{ id: number }>()
+      return handler()
+    })
+    implement(getNote, { input: z.object({ id: z.union([z.string(), z.number()]) }) }, handler)
+  })
+
+  it('refuses a path param of another type, or a missing one', () => {
+    // @ts-expect-error — a path param is a string or a number
+    implement(getNote, { input: z.object({ id: z.boolean() }) }, handler)
+    // @ts-expect-error — a single literal is narrower than what the client may send
+    implement(getNote, { input: z.object({ id: z.literal('a') }) }, handler)
+    // @ts-expect-error — the schema has no `id`
+    implement(getNote, { input: z.object({}) }, handler)
+    // @ts-expect-error — `extra` is required by the schema but not sent by the client
+    implement(getNote, { input: z.object({ id: z.string(), extra: z.string() }) }, handler)
+  })
+
+  it('keeps the exact check for a field the definition types as string', () => {
+    const byTag = defineRequest<Note, { tag: string }>()({ method: 'GET', path: '/notes/:id' })
+    implement(byTag, { input: z.object({ id: z.string(), tag: z.string() }) }, handler)
+    // @ts-expect-error — `tag` is a string in the definition
+    implement(byTag, { input: z.object({ id: z.string(), tag: z.coerce.number() }) }, handler)
+  })
+})
