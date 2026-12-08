@@ -17,8 +17,8 @@
 // typo ships is not doing its job.
 // =============================================================================
 
-import { createSuccessResult, createErrorResult, ApiError } from './result.js'
-import type { Result, SuccessResult, ErrorResult } from './types.js'
+import { createSuccessResult, createErrorResult, createNetworkErrorResult, ApiError } from './result.js'
+import type { Result, SuccessResult, ErrorResult, OperationType } from './types.js'
 
 /** A JSON response with the right content-type, for use as a route value. */
 export function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
@@ -253,16 +253,142 @@ export function successResult<T>(data: T, init: ResponseInit = {}): Result<T> {
   return result
 }
 
-/** An error `Result` with the given HTTP status. */
-export function errorResult<T>(status: number, body: unknown = null): Result<T> {
+/**
+ * What the failed call looked like, for `error.request`. Every field is
+ * optional: `method` defaults to `'GET'`, `url` to `''`, `params` to `{}` and
+ * `name` to `''`, as `ApiError` does for an error built outside a call.
+ */
+export interface ErrorResultRequest {
+  method?: string
+  url?: string
+  params?: unknown
+  name?: string
+  operationType?: OperationType
+}
+
+/**
+ * The object form of `errorResult`: one member per `kind`, so a field the kind
+ * can't have (a `status` on `'timeout'`, `headers` on `'network'`) is a type
+ * error. Each kind gets the shape liaise itself returns for it — a `Response`
+ * for `'http'` and `'parse'`, `status: 0` and `response: null` for the rest.
+ */
+export type ErrorResultOptions =
+  | {
+      kind: 'http'
+      /** Defaults to 500. */
+      status?: number
+      statusText?: string
+      /** `null` when left out. */
+      body?: unknown
+      headers?: HeadersInit
+      request?: ErrorResultRequest
+      /** GraphQL partial data, for stubbing a GraphQL error (with `statusText: 'GraphQL Error'`). */
+      partialData?: unknown
+    }
+  | {
+      kind: 'parse'
+      /** A 2xx status: a body that fails to parse or validate is a success response. Defaults to 200. */
+      status?: number
+      statusText?: string
+      /** `''` when left out: the empty-body case. */
+      body?: unknown
+      headers?: HeadersInit
+      request?: ErrorResultRequest
+    }
+  | {
+      kind: 'network' | 'timeout' | 'abort' | 'middleware'
+      /** A default error of the matching name when left out. */
+      body?: unknown
+      request?: ErrorResultRequest
+    }
+
+/**
+ * Statuses a `Response` can't have a body with: `new Response('', { status: 204 })`
+ * throws a TypeError. 101 and 103 aren't here because a `Response` can't have
+ * them at all.
+ */
+const NULL_BODY_STATUSES = new Set([204, 205, 304])
+
+/**
+ * The body liaise's own errors carry for a kind with no response.
+ *
+ * Plain `Error`s with a `name`, never `DOMException`, for the reason
+ * `src/utils/timeout.ts` gives: Hermes (React Native) has no `DOMException`,
+ * and liaise's own timeout reason is built the same way there. A fresh object
+ * per call, so one test can't change another's body.
+ */
+function defaultBody(kind: 'network' | 'timeout' | 'abort' | 'middleware'): Error {
+  if (kind === 'network') return new TypeError('Failed to fetch')
+  const error = new Error(
+    kind === 'timeout' ? 'The operation timed out.'
+      : kind === 'abort' ? 'This operation was aborted'
+        : 'middleware failed'
+  )
+  if (kind !== 'middleware') error.name = kind === 'timeout' ? 'TimeoutError' : 'AbortError'
+  return error
+}
+
+/**
+ * An error `Result`, for consumers stubbing at the api level.
+ *
+ * `errorResult(404, body)` builds a `kind: 'http'` error with that status, as
+ * it always has. `errorResult(0)` builds a `'network'` error: status 0 means
+ * "no response" everywhere in liaise. A status a `Response` can't have a body
+ * with (204, 205, 304) gets a `Response` with none; `error.body` still holds
+ * what was passed.
+ *
+ * `errorResult({ kind, ... })` builds any kind — `'timeout'`, `'network'`,
+ * `'abort'`, `'parse'`, `'middleware'` or `'http'` — in the shape liaise
+ * returns for it. See `ErrorResultOptions`.
+ *
+ * @example
+ * ```ts
+ * errorResult(404, { message: 'not found' })
+ * errorResult({ kind: 'timeout' })
+ * errorResult({ kind: 'http', status: 409, body, request: { name: 'saveNote' } })
+ * ```
+ */
+export function errorResult<T>(status: number, body?: unknown): Result<T>
+export function errorResult<T>(options: ErrorResultOptions): Result<T>
+export function errorResult<T>(statusOrOptions: number | ErrorResultOptions, body?: unknown): Result<T> {
+  const options: ErrorResultOptions =
+    typeof statusOrOptions !== 'number' ? statusOrOptions
+      // Positional 0: the given body, or the network default when there is none.
+      : statusOrOptions === 0 ? { kind: 'network', body }
+        // Positional HTTP: `null` when left out, as before.
+        : { kind: 'http', status: statusOrOptions, body: body === undefined ? null : body }
+
+  const request = { method: 'GET', url: '', params: {}, ...options.request }
+
+  if (options.kind === 'http' || options.kind === 'parse') {
+    const status = options.status ?? (options.kind === 'http' ? 500 : 200)
+    const statusText = options.statusText ?? ''
+    const errorBody = options.body !== undefined ? options.body : options.kind === 'http' ? null : ''
+    const headers = new Headers(options.headers)
+    const response = NULL_BODY_STATUSES.has(status)
+      ? new Response(null, { status, statusText, headers })
+      : jsonResponse(errorBody, { status, statusText, headers })
+    const error = new ApiError({
+      kind: options.kind,
+      status,
+      statusText,
+      body: errorBody,
+      headers,
+      request,
+      ...(options.kind === 'http' && options.partialData !== undefined ? { partialData: options.partialData } : {}),
+    })
+    const result: ErrorResult<T> = createErrorResult<T>(error, response, async () => result)
+    return result
+  }
+
   const error = new ApiError({
-    kind: 'http',
-    status,
+    kind: options.kind,
+    status: 0,
     statusText: '',
-    body,
+    body: options.body !== undefined ? options.body : defaultBody(options.kind),
     headers: new Headers(),
-    request: { method: 'GET', url: '', params: {} },
+    request,
   })
-  const result: ErrorResult<T> = createErrorResult<T>(error, jsonResponse(body, { status }), async () => result)
+  const result: ErrorResult<T> = createNetworkErrorResult<T>(error, async () => result)
   return result
 }

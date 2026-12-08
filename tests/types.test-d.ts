@@ -4,7 +4,7 @@ import { Request } from '../src/request.js'
 import type { MiddlewareContext, CallOptions, FetchOptions, RequestConfig, ApiConfig, GraphQLBaseConfig } from '../src/types.js'
 import type { ApiErrorKind } from '../src/types.js'
 import { successResult, errorResult, mockFetch } from '../src/testing.js'
-import type { ApiError } from '../src/types.js'
+import type { ApiError, Result } from '../src/types.js'
 import type { StandardSchemaV1 } from '../src/types.js'
 import type { PathParams } from '../src/define-request.js'
 import { defineRequest } from '../src/define-request.js'
@@ -122,6 +122,32 @@ describe('testing builders produce valid union members', () => {
     if (!r.error) return
     expectTypeOf(r.data).toEqualTypeOf<null>()
     expectTypeOf(r.error).toEqualTypeOf<ApiError>()
+  })
+
+  it('errorResult({ kind }) returns the same Result<T> as the positional form', () => {
+    expectTypeOf(errorResult<{ id: string }>({ kind: 'timeout' })).toEqualTypeOf<Result<{ id: string }>>()
+    expectTypeOf(errorResult<{ id: string }>(404)).toEqualTypeOf<Result<{ id: string }>>()
+  })
+
+  it('errorResult({ kind }) accepts each kind with the fields it can have', () => {
+    errorResult({ kind: 'http', status: 409, statusText: 'Conflict', body: {}, headers: { a: 'b' }, request: { name: 'x' } })
+    errorResult({ kind: 'http', status: 200, statusText: 'GraphQL Error', body: [], partialData: { me: null } })
+    errorResult({ kind: 'parse', status: 200, body: [] })
+    errorResult({ kind: 'network' })
+    errorResult({ kind: 'timeout', request: { operationType: 'mutation' } })
+    errorResult({ kind: 'abort', body: new Error('x') })
+    errorResult({ kind: 'middleware' })
+  })
+
+  it('errorResult({ kind }) refuses a field the kind cannot have', () => {
+    // @ts-expect-error — a no-response kind has no status (it is always 0)
+    errorResult({ kind: 'timeout', status: 504 })
+    // @ts-expect-error — a no-response kind has no headers
+    errorResult({ kind: 'network', headers: { a: 'b' } })
+    // @ts-expect-error — partialData is a GraphQL error's, which is kind 'http'
+    errorResult({ kind: 'parse', partialData: {} })
+    // @ts-expect-error — not an error kind
+    errorResult({ kind: 'offline' })
   })
 })
 
