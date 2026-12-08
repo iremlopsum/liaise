@@ -671,3 +671,42 @@ describe('createGraphQL timeout per operation type', () => {
     expectTypeOf<GraphQLBaseConfig['timeout']>().toEqualTypeOf<number | { queries?: number; mutations?: number } | undefined>()
   })
 })
+
+describe('dedupe with a key function (#29)', () => {
+  it("types defineRequest's key argument as the endpoint's params", () => {
+    const cards = defineRequest<User[], { cursor?: string }>()({
+      method: 'GET',
+      path: '/columns/:column_key/cards',
+      dedupe: params => {
+        expectTypeOf(params).toEqualTypeOf<{ column_key: string | number; cursor?: string }>()
+        return params.column_key
+      },
+    })
+    const client = createApi({ baseUrl: '', requests: { cards } })
+    expectTypeOf(client.cards).parameter(0).toEqualTypeOf<{ column_key: string | number; cursor?: string }>()
+    defineRequest()({
+      method: 'GET',
+      path: '/x/:id',
+      // @ts-expect-error — `slug` is not a param of '/x/:id'
+      dedupe: params => params.slug,
+    })
+  })
+
+  it("types new Request's and new Operation's key argument from their generics", () => {
+    new Request<{ board: string }, User>({ method: 'GET', path: '/b', dedupe: p => p.board })
+    // @ts-expect-error — a key is a string or a number
+    new Request<{ board: string }, User>({ method: 'GET', path: '/b', dedupe: p => ({ b: p.board }) })
+    new Operation<{ column: string }, unknown>({ operation: gql`query Q { q }`, dedupe: v => v.column })
+    // @ts-expect-error — `col` is not a variable
+    new Operation<{ column: string }, unknown>({ operation: gql`query Q { q }`, dedupe: v => v.col })
+  })
+
+  it('keeps a bare RequestConfig assignable to defineRequest and to new Request', () => {
+    const base: RequestConfig = { method: 'GET', path: '/x', dedupe: true }
+    const keyed: RequestConfig = { method: 'GET', path: '/x', dedupe: (p: { id: string }) => p.id }
+    new Request<{ id: string }, User>(keyed)
+    const viaDefine = defineRequest<User>()({ ...base })
+    createApi({ baseUrl: '', requests: { viaDefine } })
+    expectTypeOf<RequestConfig['dedupe']>().toEqualTypeOf<boolean | ((params: any) => string | number) | undefined>()
+  })
+})

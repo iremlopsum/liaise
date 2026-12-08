@@ -8,6 +8,7 @@ import { gzipSync, brotliCompressSync } from 'node:zlib'
 
 const entries = {
   'REST only': `import { createApi, Request, defineRequest } from './dist/index.js'; console.log(createApi, Request, defineRequest)`,
+  'GraphQL only': `import { createGraphQL, Operation, gql } from './dist/index.js'; console.log(createGraphQL, Operation, gql)`,
   'core + polling': `import { createApi, defineRequest, poll, pollUntil } from './dist/index.js'; console.log(createApi, defineRequest, poll, pollUntil)`,
   'core + pager': `import { createApi, defineRequest, createPager } from './dist/index.js'; console.log(createApi, defineRequest, createPager)`,
   'core entry': `export * from './dist/index.js'`,
@@ -48,11 +49,17 @@ const entries = {
 // every entry gets a row (rule E-4 of the server track). The piece added 295 B to it (measured:
 // 15602 → 15897 B); every other row is unchanged (REST only 7261 B, core entry 14667 B, the same
 // on main).
+// 5.5.0 (piece 5) added the GraphQL only row, the counterpart of REST only for an app that imports
+// just createGraphQL (measured: 5520 B, budget 5900). Every other row is unchanged.
+// 5.5.0 (piece 6, dedupe by key): the key function's lane in both clients (measured: REST only
+// 7261 → 7301 B, core + polling 9803 → 9845 B, core + pager 10211 → 10251 B, core entry 14667 →
+// 14742 B, core + middleware 16335 → 16402 B, core + testing 15897 → 15967 B, GraphQL only 5520 → 5560 B).
+// No budget raised.
 // 5.5.0 (piece 7, poll params that change): the params function and the last success in
-// poll.ts (measured: core + polling 9803 → 9910 B, core entry 14667 → 14774 B, core +
-// middleware 16335 → 16439 B, core + testing 15897 → 16002 B). REST only and core + pager are
-// unchanged. No budget raised.
-const budgets = { 'REST only': 7700, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 14900, 'core + middleware': 17100, 'core + testing': 16700 }
+// poll.ts (measured on top of piece 6: core + polling 9845 → 9949 B, core entry 14742 → 14849 B,
+// core + middleware 16402 → 16500 B, core + testing 15967 → 16069 B). REST only, GraphQL only and
+// core + pager are unchanged. No budget raised.
+const budgets = { 'REST only': 7700, 'GraphQL only': 5900, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 14900, 'core + middleware': 17100, 'core + testing': 16700 }
 
 let failed = false
 for (const [name, contents] of Object.entries(entries)) {
