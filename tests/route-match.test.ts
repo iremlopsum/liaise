@@ -55,6 +55,34 @@ describe('matchRoute', () => {
     expect(match('GET', '/time/12:30', '/time/12:45')).toBeNull()
     expect(match('GET', '/time/12:30', '/time/12')).toBeNull()
   })
+
+  it('matches params named like Object.prototype members', () => {
+    expect(match('GET', '/x/:constructor', '/x/a')).toEqual({ constructor: 'a' })
+    expect(match('GET', '/x/:toString', '/x/a')).toEqual({ toString: 'a' })
+    const proto = match('GET', '/x/:__proto__', '/x/a')
+    expect(proto && Object.keys(proto)).toEqual(['__proto__'])
+    expect(match('GET', '/x/:constructor/y/:constructor', '/x/a/y/b')).toBeNull()
+  })
+
+  it('matches literal text the URL parser percent-encodes', () => {
+    for (const [template, url] of [
+      ['/café/:id', 'https://x/café/1'],
+      ['/my files/:id', 'https://x/my files/1'],
+      ['/files/:id.é ok', 'https://x/files/1.é ok'],
+    ]) {
+      const { pathname } = new URL(url)
+      expect(pathname).toContain('%')
+      expect(match('GET', template, pathname), template).toEqual({ id: '1' })
+    }
+    expect(match('GET', '/café/:id', '/cafe/1')).toBeNull()
+  })
+
+  it('reads a template without a leading slash as the client does', () => {
+    expect(match('GET', 'notes/:id', '/notes/1')).toEqual({ id: '1' })
+    expect(match('GET', 'notes/:id', '/1')).toBeNull()
+    expect(routeKey(compileRoute('GET', 'notes/:id'))).toBe(routeKey(compileRoute('GET', '/notes/:id')))
+    expect(compileRoute('GET', 'notes/:id').template).toBe('/notes/:id')
+  })
 })
 
 describe('compileRoute and routeKey', () => {

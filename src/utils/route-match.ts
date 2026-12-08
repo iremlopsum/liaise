@@ -31,12 +31,22 @@ const parts = new WeakMap<CompiledRoute, Parts>()
 
 const dropTrailingSlash = (path: string) => (path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path)
 
+// Literal text as it reads in request.url's pathname, which the URL parser percent-encodes.
+function asInUrl(text: string): string {
+  if (!text) return text
+  try {
+    return new URL(`/${text}`, 'http://x').pathname.slice(1)
+  } catch {
+    return text
+  }
+}
+
 function compileSegment(text: string): Segment {
   PATH_TOKEN.lastIndex = 0
   const token = PATH_TOKEN.exec(text)
   // A token starts the segment, so what follows its name is literal text.
-  if (!token || token.index !== 0) return { literal: text }
-  return { name: token[2], suffix: text.slice(token[0].length) }
+  if (!token || token.index !== 0) return { literal: asInUrl(text) }
+  return { name: token[2], suffix: asInUrl(text.slice(token[0].length)) }
 }
 
 /**
@@ -45,7 +55,9 @@ function compileSegment(text: string): Segment {
  */
 export function compileRoute(method: string, template: string): CompiledRoute {
   const at = template.indexOf('?')
-  const path = dropTrailingSlash(at === -1 ? template : template.slice(0, at))
+  const bare = at === -1 ? template : template.slice(0, at)
+  // The client adds a missing leading slash (joinUrl), so the matcher does too.
+  const path = dropTrailingSlash(bare.startsWith('/') ? bare : `/${bare}`)
   const query = new URLSearchParams(at === -1 ? '' : template.slice(at + 1))
   // The first piece is the empty text before the leading '/'; it is not a segment.
   const segments = path.split('/').slice(1).map(compileSegment)
@@ -70,7 +82,8 @@ export function matchRoute(route: CompiledRoute, pathname: string, query: URLSea
   const raw = dropTrailingSlash(pathname).split('/').slice(1)
   if (raw.length !== compiled.segments.length) return null
 
-  const params: Record<string, string> = {}
+  // No prototype: a param named 'constructor' or '__proto__' is an ordinary key.
+  const params: Record<string, string> = Object.create(null)
   for (let i = 0; i < raw.length; i++) {
     const segment = compiled.segments[i]
     const text = raw[i]
