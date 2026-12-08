@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createApi, createGraphQL, defineRequest, Operation, gql } from '../src/index.js'
 import { queueMiddleware, retryMiddleware } from '../src/built-in-middleware.js'
+import type { Middleware } from '../src/index.js'
 
 // A fetch that holds every request until the test answers it.
 function heldFetch() {
@@ -100,6 +101,24 @@ describe('queueMiddleware', () => {
     expect(f.calls).toHaveLength(1)
     f.calls[0].answer()
     expect((await a).error).toBeNull()
+  })
+
+  it('frees the line when a call ends at its deadline while a middleware below it is stuck', async () => {
+    let stuck = true
+    // Ignores the signal, like a token refresh that never settles; the backstop ends the call.
+    const stall: Middleware = (_ctx, next) => (stuck ? new Promise(() => {}) : next())
+    const move = defineRequest<unknown, { n: number }>()({ method: 'POST', path: '/move', middleware: [queueMiddleware(), stall] })
+    const api = createApi({ baseUrl: 'https://api.test', requests: { move } })
+    const a = api.move({ n: 1 }, { timeout: 20 })
+    await tick()
+    stuck = false
+    const b = api.move({ n: 2 })
+    expect((await a).error?.kind).toBe('timeout')
+    // Real timers: the deadline is an AbortSignal.timeout, which fake timers don't drive.
+    await new Promise(r => setTimeout(r, 20))
+    expect(f.calls.map(x => x.body)).toEqual(['{"n":2}'])
+    f.calls[0].answer()
+    expect((await b).error).toBeNull()
   })
 
   it('sends result.retry() to the back of the line', async () => {

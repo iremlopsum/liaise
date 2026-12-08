@@ -97,7 +97,8 @@ const retry = retryMiddleware({
 - **Waiting counts against the call's `timeout`, and its signal still works while it waits.** A call cancelled or timed out in the line leaves it with `kind: 'abort'` or `kind: 'timeout'`, and nothing is sent. The calls behind it still wait for the calls ahead of it.
 - **`result.retry()` joins the back of the line.** List the queue before `retryMiddleware` (`middleware: [queue, retryMiddleware()]`), and a call's retries keep its place.
 - **Each `queueMiddleware()` has its own lines,** the way each `cacheMiddleware()` has its own store. A call that passes the queue in `skipMiddleware` is sent outside the line.
-- **Don't combine it with [`dedupe`](/guide/cancelling-deadlines-and-stale-requests/#drop-stale-calls-with-dedupe) on one endpoint.** `dedupe` cancels the call in flight when the next one is sent, which defeats the waiting. [`share`](/guide/sharing-identical-requests/) joins the call in flight, and the queue makes the next one wait.
+- **It replaces [`dedupe`](/guide/cancelling-deadlines-and-stale-requests/#drop-stale-calls-with-dedupe) rather than working with it.** In one line, a call reaches the network only after the one ahead has settled, so `dedupe` finds nothing to cancel. If your `key` splits an endpoint into several lines, `dedupe` still cancels a call in another line. [`share`](/guide/sharing-identical-requests/) joins the call in flight; the queue makes the next one wait.
+- **A call that ends while a middleware below the queue is stuck frees the line.** If a middleware ignores the signal, such as a token refresh that never settles, the call still ends at its `timeout` ([Timeout backstop](/reference/behaviour-in-detail/#timeout-backstop)), and the next call in line goes.
 
 ## Log every call
 

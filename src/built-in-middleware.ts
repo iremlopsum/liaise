@@ -684,16 +684,18 @@ function waitInLine(ahead: Promise<void>, signal: AbortSignal | undefined): Prom
  *
  * The wait counts against the call's own deadline: it watches
  * `ctx.request.signal`, which holds the caller's signal and `timeout`. A call
- * whose signal aborts while it waits leaves the line at once and goes on with
- * that aborted signal, so the client ends it as `'abort'` or `'timeout'`
- * without sending anything (the way `retryMiddleware` ends a backoff). Calls
- * behind it stop waiting for it, not for the calls ahead of it.
+ * whose signal aborts while it waits leaves the line at once, ending with that
+ * signal's reason, so the client reports `'abort'` or `'timeout'` and `fetch` is
+ * never called. Calls behind it stop waiting for it, not for the calls ahead of
+ * it. A call whose signal aborts after it left the line frees the line then,
+ * even if a middleware below it is stuck.
  *
  * `result.retry()` runs the pipeline again, so it joins the back of the line.
  * Listed above `retryMiddleware`, retries keep the call's place. Each
  * `queueMiddleware()` call has its own lines, like each `cacheMiddleware()`
- * has its own store. Don't combine it with `dedupe` on one endpoint: `dedupe`
- * cancels the call in flight, which defeats the waiting.
+ * has its own store. With `dedupe` on the same endpoint, a call reaches the
+ * network only after the one ahead has settled, so `dedupe` cancels nothing in
+ * that line; it still cancels across lines when `key` splits an endpoint.
  *
  * @example
  * ```ts
@@ -722,14 +724,20 @@ export function queueMiddleware(options?: QueueOptions): Middleware {
     const entry = ahead.then(() => mine)
     lines.set(key, entry)
     void entry.then(() => { if (lines.get(key) === entry) lines.delete(key) })
+    const signal = ctx.request.signal
+    // A call that ends while a middleware below ignores its signal (a stuck token
+    // refresh) is settled by the client's backstop, but its next() never returns:
+    // free the line too, after the backstop's one-macrotask grace.
+    const release = (): void => { setTimeout(settle, 0) }
     try {
-      const signal = ctx.request.signal
       await waitInLine(ahead, signal)
       // Left the line on an abort: end here with the signal's own reason, which the
       // client reports as 'abort' or 'timeout'. fetch is never called.
       if (signal?.aborted) throw signal.reason
+      signal?.addEventListener('abort', release, { once: true })
       return await next()
     } finally {
+      signal?.removeEventListener('abort', release)
       settle()
     }
   }
