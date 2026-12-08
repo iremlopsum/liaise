@@ -101,7 +101,10 @@ async function main() {
   const t: Result<User> = errorResult({ kind: 'timeout', request: { name: 'getUser' } })
   console.log(s, f, t)
 
-  const cfg: RequestConfig = { method: 'GET', path: '/x' }
+  const cfg: RequestConfig = { method: 'GET', path: '/x', errors: { conflict: 409 } }
+  const declared: string | undefined = f.error?.code
+  const declaredPayload: unknown = f.error?.payload
+  console.log(declared, declaredPayload)
   const ac: Partial<ApiConfig<Record<string, never>>> = { baseUrl: '/' }
   const fo: FetchOptions = { keepalive: true }
   const po: PaginateOptions<{ cursor?: string }, Page> = { next: () => null }

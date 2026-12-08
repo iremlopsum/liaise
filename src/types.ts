@@ -291,6 +291,21 @@ export interface RequestConfig<TParams = any> {
   schema?: StandardSchemaV1<unknown>
 
   /**
+   * The errors this endpoint's server sends on purpose, by name and status:
+   * `{ conflict: 409, notFound: 404 }`. A response with that status whose
+   * JSON body is `{ "code": "conflict", "payload": ... }` gives an `'http'`
+   * error with `error.code` and `error.payload` set. Any other response stays
+   * an ordinary `'http'` error. Statuses are 400–599: a 2xx is a success and
+   * is never checked.
+   *
+   * On an endpoint that declares errors, a non-2xx body is read as text and
+   * parsed as JSON whatever the `responseType`, so a `blob` or `text`
+   * endpoint's declared errors are recognized too; a body that isn't JSON
+   * stays its text there. REST only: GraphQL operations don't take it.
+   */
+  errors?: Readonly<Record<string, number>>
+
+  /**
    * When `true`, enables auto-cancellation of duplicate in-flight requests.
    *
    * If a new call to this endpoint starts while a previous one is still

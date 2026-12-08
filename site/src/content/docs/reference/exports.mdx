@@ -9,12 +9,12 @@ Each entry point is a separate import, and your bundler leaves out what you don'
 
 | What you import | Gzipped |
 | --- | --- |
-| `createApi` and `defineRequest` (REST only) | about 7.1 kB |
-| `createGraphQL`, `Operation` and `gql` (GraphQL only) | about 5.4 kB |
-| REST plus `poll` and `pollUntil` | 9.7 kB |
-| REST plus `createPager` | 10.0 kB |
-| the whole core entry, GraphQL included | 14.5 kB |
-| the core entry plus all of `liaise/middleware` | 16.3 kB |
+| `createApi` and `defineRequest` (REST only) | about 7.3 kB |
+| `createGraphQL`, `Operation` and `gql` (GraphQL only) | about 5.5 kB |
+| REST plus `poll` and `pollUntil` | 9.9 kB |
+| REST plus `createPager` | 10.2 kB |
+| the whole core entry, GraphQL included | 14.7 kB |
+| the core entry plus all of `liaise/middleware` | 16.5 kB |
 
 [How it compares](/compare/) takes the REST-only figure from the comparison, which bundles one JSON GET, call site included, with the liaise version named on that page. It can differ from the first row above, which is measured on this version's entry points.
 

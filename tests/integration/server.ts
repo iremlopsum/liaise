@@ -125,6 +125,10 @@ export function startServer(): Promise<TestServer> {
         } else if (method === 'GET' && pathname === '/redirect') {
           res.writeHead(302, { Location: '/hello' })
           res.end()
+        } else if (pathname.startsWith('/declared/')) {
+          // /declared/<status>/<code>: a declared error in the wire format, { code, payload }.
+          const [, , status, code] = pathname.split('/')
+          sendJson(res, Number(status), { code, payload: { method } })
         } else if (pathname.startsWith('/status/')) {
           const code = parseInt(pathname.split('/')[2], 10)
           res.writeHead(isNaN(code) ? 400 : code)

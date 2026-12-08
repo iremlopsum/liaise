@@ -187,6 +187,24 @@ const EMPTY_JSON_BODY: unique symbol = Symbol('liaise.emptyJsonBody')
  *   falls back to text for one.
  * @returns The decoded body (type depends on responseType).
  */
+/**
+ * A declared error (`RequestConfig.errors`) in an HTTP error's decoded body:
+ * the body is an object whose string `code` the endpoint declares with this
+ * response's status. Anything else is not one, and the error stays as it was.
+ */
+function declaredErrorOf(
+  declared: Readonly<Record<string, number>>,
+  status: number,
+  body: unknown
+): { code: string; payload: unknown } | undefined {
+  // A parsed array, string or number has no own `code`, so this needs no shape check.
+  const code = (body as { code?: unknown } | null | undefined)?.code
+  // Own keys only, so a code such as 'toString' never matches Object.prototype.
+  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(declared, code) && declared[code] === status
+    ? { code, payload: (body as { payload?: unknown }).payload }
+    : undefined
+}
+
 function decodeBody(exchange: Exchange, responseType: ResponseType = 'json'): unknown {
   if (exchange.readFailed) throw exchange.readError
   switch (responseType) {
@@ -798,12 +816,14 @@ export function createApi<TRequests extends Record<string, Request<any, any>>>(
                 // upload), or fetch options holding a value that isn't a
                 // primitive, has no key and is sent as usual.
                 const responseType = request.config.responseType ?? 'json'
+                const declared = request.config.errors
+                const declares = typeof declared === 'object' && declared !== null
                 const shareKey = request.config.share === true
                   ? requestKey(name, sendMethod, sendUrl, sendHeaders, fetchInit.body ?? null, sendOptions)
                   : null
                 let exchange: Exchange
                 if (shareKey === null) {
-                  exchange = await sendExchange(sendUrl, fetchInit, responseType, clientFetch)
+                  exchange = await sendExchange(sendUrl, fetchInit, responseType, clientFetch, declares)
                 } else {
                   // This caller's patience: its own budget, plus the signal its
                   // pipeline left in ctx.request.signal when a middleware
@@ -833,7 +853,7 @@ export function createApi<TRequests extends Record<string, Request<any, any>>>(
                     // the deadline above, never any one caller's. If that signal
                     // aborted, the failure is that abort, whatever fetch
                     // rejected with (sendSharedExchange, utils/exchange.ts).
-                    signal => sendSharedExchange(sendUrl, { ...fetchInit, signal }, responseType, clientFetch),
+                    signal => sendSharedExchange(sendUrl, { ...fetchInit, signal }, responseType, clientFetch, declares),
                     // Learnt on entry, before this caller can give up, so even
                     // an early give-up knows which round trip it left.
                     entered => {
@@ -884,7 +904,17 @@ export function createApi<TRequests extends Record<string, Request<any, any>>>(
                     // The success path below is untouched.
                     const errorResponseType =
                       request.config.responseType === 'none' ? 'json' : request.config.responseType
-                    body = decodeBody(exchange, errorResponseType)
+                    if (declares && errorResponseType !== undefined && errorResponseType !== 'json') {
+                      // Declared errors: the exchange read this body as text
+                      // whatever the responseType, to look for a code. JSON
+                      // when it parses; otherwise the text, close to what this
+                      // endpoint's own responseType would have given.
+                      if (exchange.readFailed) throw exchange.readError
+                      const text = exchange.body as string
+                      try { body = text ? JSON.parse(text) : text } catch { body = text }
+                    } else {
+                      body = decodeBody(exchange, errorResponseType)
+                    }
                     // Normalize the empty-JSON sentinel here too. This is NOT
                     // part of the 4.0.0 seam (the success-path empty-body branch
                     // below is the only place that seam applies) — an error
@@ -907,7 +937,8 @@ export function createApi<TRequests extends Record<string, Request<any, any>>>(
                     statusText: response.statusText,
                     body,
                     headers: response.headers,
-                    request: { method: ctx.request.method, url: ctx.request.url, params, name }
+                    request: { method: ctx.request.method, url: ctx.request.url, params, name },
+                    ...(declares ? declaredErrorOf(declared, response.status, body) : undefined)
                   })
 
                   // retry points to execute() — re-enters the full pipeline

@@ -122,6 +122,25 @@ describe('errorResult({ kind }) options', () => {
     expect(r.error).toMatchObject({ kind: 'http', status: 200, statusText: 'GraphQL Error', body: errors, partialData: { me: null } })
   })
 
+  it('builds a declared error the way the client returns one', async () => {
+    const save = defineRequest<{ id: string }, { id: string }>()({ method: 'PUT', path: '/notes/:id', errors: { conflict: 409 } })
+    const mock = mockFetch({ 'PUT /notes/:id': jsonResponse({ code: 'conflict', payload: { v: 7 } }, { status: 409 }) })
+    mock.install()
+    const real = await createApi({ baseUrl: 'https://api.test', requests: { save } }).save({ id: 'n1' })
+    mock.restore()
+
+    const built = errorResult({ kind: 'http', status: 409, code: 'conflict', payload: { v: 7 } })
+    expect(real.error).toMatchObject({ kind: 'http', status: 409, code: 'conflict', payload: { v: 7 } })
+    expect(built.error).toMatchObject({ kind: 'http', status: 409, code: 'conflict', payload: { v: 7 }, body: real.error!.body })
+    expect(await built.response!.json()).toEqual({ code: 'conflict', payload: { v: 7 } })
+  })
+
+  it('has no code key unless one is given', () => {
+    const r = errorResult({ kind: 'http', status: 409, body: { code: 'conflict' } })
+    expect('code' in r.error!).toBe(false)
+    expect('payload' in r.error!).toBe(false)
+  })
+
   it('a given body replaces the default, on every kind', () => {
     const reason = new Error('custom')
     expect(errorResult({ kind: 'abort', body: reason }).error!.body).toBe(reason)

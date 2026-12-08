@@ -44,6 +44,8 @@ type Result<TResponse> = SuccessResult<TResponse> | ErrorResult<TResponse>
 | `headers` | `Headers` | The response headers. Empty when no response arrived. |
 | `request` | `{ method, url, params, name, operationType? }` | The failed request. `url` is the address with the params filled in, and on GraphQL it is the endpoint. `url` is `baseUrl` plus the path template only when the URL couldn't be built. `params` is the params or variables as the caller passed them. `name` is the endpoint's key, such as `'getUser'`, or `''` on an error liaise built outside a call. `operationType` is `'query'` or `'mutation'` on a GraphQL call, and absent on REST. `name` and `operationType` never hold variables, so a report that sends only those sends no personal data; one that sends the whole error sends `params` ([Which call failed](/guide/handling-errors/#which-call-failed)). |
 | `partialData` | `unknown` (optional) | For a GraphQL error, the data the server sent with the errors. `undefined` for every REST error. |
+| `code` | `string` (optional) | The name of an error the endpoint declares, when the response's status and its body's `code` match ([Errors the server sends on purpose](/guide/handling-errors/#errors-the-server-sends-on-purpose)). Absent on every other error. |
+| `payload` | `unknown` (optional) | The declared error's `payload`, as the server sent it. Present only with `code`. |
 
 ```ts
 type ApiErrorKind = 'http' | 'network' | 'abort' | 'timeout' | 'parse' | 'middleware'
@@ -59,13 +61,13 @@ if (error instanceof ApiError) {
 }
 ```
 
-To build one yourself, for example in a middleware that answers early, call `new ApiError({ ... })` with every property in the table. Only `partialData` is optional.
+To build one yourself, for example in a middleware that answers early, call `new ApiError({ ... })` with every property in the table. Only `partialData`, `code` and `payload` are optional.
 
 ## What body holds
 
 | `kind` | `error.body` |
 | ------ | ------------ |
-| `'http'` | The response body, read as the endpoint's `responseType` says, or as JSON under `'none'`. `null` when it is empty or doesn't parse ([Error bodies](/guide/reading-responses/#error-bodies)). On GraphQL, a non-2xx body is read as JSON, and a 2xx with `errors` gives the `GraphQLError[]` ([GraphQL errors](/guide/graphql/#graphql-errors)). |
+| `'http'` | The response body, read as the endpoint's `responseType` says, or as JSON under `'none'`. `null` when it is empty or doesn't parse ([Error bodies](/guide/reading-responses/#error-bodies)). On an endpoint that declares `errors`, it is read as text and parsed as JSON whatever the `responseType`, and stays the text when it isn't JSON. On GraphQL, a non-2xx body is read as JSON, and a 2xx with `errors` gives the `GraphQLError[]` ([GraphQL errors](/guide/graphql/#graphql-errors)). |
 | `'parse'` | The schema's issues, or the value the validator threw ([When the response doesn't match](/guide/validating-responses/#when-the-response-doesnt-match)). The error thrown while reading a body that doesn't parse as its `responseType`. `''` for a 2xx with an empty body under `'json'`. On GraphQL, the raw text of a 2xx with neither `data` nor `errors` ([Empty bodies](/reference/behaviour-in-detail/#empty-bodies)). |
 | `'network'` | The error `fetch` threw, such as a `TypeError`. When liaise can't build the request, such as for a path param it refuses, the `TypeError` that says why. |
 | `'timeout'`, `'abort'` | The reason the call's signal aborted with, or the error that carried it ([Abort classification](/reference/behaviour-in-detail/#abort-classification)). For a deadline, that is an error named `TimeoutError`. |
