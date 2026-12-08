@@ -51,6 +51,10 @@ const entries = {
 // on main).
 // 5.5.0 (piece 5) added the GraphQL only row, the counterpart of REST only for an app that imports
 // just createGraphQL (measured: 5520 B, budget 5900). Every other row is unchanged.
+// 5.5.0 (piece 6, dedupe by key): the key function's lane in both clients (measured: REST only
+// 7261 → 7301 B, core + polling 9803 → 9845 B, core + pager 10211 → 10251 B, core entry 14667 →
+// 14742 B, core + middleware 16335 → 16402 B, core + testing 15897 → 15967 B, GraphQL only 5520 → 5560 B).
+// No budget raised.
 const budgets = { 'REST only': 7700, 'GraphQL only': 5900, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 14900, 'core + middleware': 17100, 'core + testing': 16700 }
 
 let failed = false

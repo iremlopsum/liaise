@@ -30,7 +30,7 @@ export class Operation<TVariables extends object, TData> {
   // from conditional types in createGraphQL (e.g. `T extends Operation<infer V, infer D>`)
   declare readonly _variables: TVariables
   declare readonly _data: TData
-  constructor(config: OperationConfig) {
+  constructor(config: OperationConfig<TVariables>) {
     this.config = config
   }
 }
@@ -212,6 +212,11 @@ export function createGraphQL(config: any): any {
           // dedupeController doubles as the "already registered" flag: it is
           // set on the first attempt that reaches core() and survives across
           // retries, which keeps registration once per execute().
+          // What dedupe keys this call by: see the same step in create-api.ts.
+          const dedupeBy = operation.config.dedupe
+          const dedupeLane = typeof dedupeBy === 'function' && copy.dedupe
+            ? `${lane}${copy.lane}\u0001${String(dedupeBy(variables))}`
+            : lane + copy.lane
           // Resolve the deadline: per-call, then per-operation, then the
           // client's — the first defined level wins, and non-positive there
           // means none. The signal is created once here — not inside core() —
@@ -264,7 +269,7 @@ export function createGraphQL(config: any): any {
               // aborted dedupe signal.
               if (operation.config.dedupe && copy.dedupe && !dedupeController) {
                 const external = ctx.request.signal ?? callerSignal
-                const tracked = dedupeTracker.track(lane + copy.lane, external)
+                const tracked = dedupeTracker.track(dedupeLane, external)
                 dedupeController = tracked.controller
                 ctx.request.signal = tracked.signal
                 own(tracked.signal, external)
@@ -655,7 +660,7 @@ export function createGraphQL(config: any): any {
             // entry, or nothing can cancel it — see create-api.ts.
             if (operation.config.dedupe && dedupeController) {
               if (preempted) dedupeController.abort()
-              dedupeTracker.clear(lane + copy.lane, dedupeController)
+              dedupeTracker.clear(dedupeLane, dedupeController)
             }
             releaseAll()
             // One failed shared operation reports once, whichever of its

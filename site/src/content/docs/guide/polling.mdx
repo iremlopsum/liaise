@@ -59,7 +59,7 @@ Callers ask the same thing when they use:
 - **One caller leaving doesn't end the others.** `stop()`, an aborted `signal` or a `pollUntil` that resolves removes only that caller. The shared poll stops when its last caller leaves, and a request in flight at that moment is cancelled, unless [`share`](#polls-and-share) has joined another call to it.
 - **A plain-object `params` is copied at the call**, so changing its top-level fields afterwards changes nothing. Nested values aren't copied, so don't change params after the call, nested objects included. Any other params value is sent as it is, without a copy. `URLSearchParams`, `FormData`, a `Blob` or an `ArrayBuffer` can't be compared, so each caller that passes one gets a shared poll of its own.
 
-**`dedupe` works per endpoint, not per params.** Two polls of a `dedupe: true` endpoint with different params, such as two job ids, cancel each other's requests, and a `pollUntil` among them can end with `kind: 'abort'`.
+**`dedupe: true` works per endpoint, not per params.** Two polls of a `dedupe: true` endpoint with different params, such as two job ids, cancel each other's requests, and a `pollUntil` among them can end with `kind: 'abort'`. Give `dedupe` a key instead, such as `(params) => params.jobId`, and polls with different keys leave each other alone ([Dedupe by key](/guide/cancelling-deadlines-and-stale-requests/#dedupe-by-key)).
 
 ### Polls and share
 
