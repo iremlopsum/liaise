@@ -96,8 +96,10 @@ class SharedPoll {
   last: Result<unknown> | undefined
   /** The method and URL of the latest attempt, recorded as it is sent. */
   request: { method: string; url: string; name: string; operationType?: OperationType } | undefined
-  /** With a params function: what it returned for the latest attempt. */
+  /** With a params function: what it returned for the latest request sent. */
   sent: object | undefined
+  /** With a params function: what it returned for the attempt under way. */
+  private attempt: object | undefined
   /** The latest success, which a params function gets. */
   private lastSuccess: SuccessResult<unknown> | undefined
   private failures = 0
@@ -206,6 +208,8 @@ class SharedPoll {
    */
   private readonly record: Middleware = (ctx, next) => {
     this.request = { method: ctx.request.method, url: ctx.request.url, name: ctx.requestName, operationType: ctx.operationType }
+    // Set here, with the request, so a middleware that answers without next() changes neither.
+    this.sent = this.attempt
     return next()
   }
 
@@ -223,7 +227,7 @@ class SharedPoll {
         if (typeof params !== 'object' || params === null) {
           throw new TypeError(`the params function returned ${String(params)}, not an object`)
         }
-        this.sent = params
+        this.attempt = params
       } else {
         params = this.params
       }
@@ -370,6 +374,12 @@ export function poll<P extends PlainParams, R>(
   callback: (result: Result<R>) => void,
   options: PollOptions,
 ): () => void
+export function poll<P extends PlainParams, R>(
+  endpoint: Pollable<P, R>,
+  params: PollParams<P, R>,
+  callback: (result: Result<R>) => void,
+  options: PollOptions,
+): () => void
 export function poll<P extends object, R>(
   endpoint: Pollable<P, R>,
   params: PollParams<P, R>,
@@ -428,6 +438,11 @@ export function pollUntil<E extends Pollable<any, any>>(
 export function pollUntil<P extends PlainParams, R>(
   endpoint: Pollable<P, R>,
   params: P,
+  options: PollUntilOptions<R>,
+): Promise<Result<R>>
+export function pollUntil<P extends PlainParams, R>(
+  endpoint: Pollable<P, R>,
+  params: PollParams<P, R>,
   options: PollUntilOptions<R>,
 ): Promise<Result<R>>
 export function pollUntil<P extends object, R>(
@@ -510,7 +525,7 @@ export function pollUntil<P extends object, R>(
         leave()
         resolve(
           createNetworkErrorResult<R>(
-            new ApiError({ kind: 'middleware', status: 0, statusText: '', body: error, headers: new Headers(), request: { method: '', url: '', params } }),
+            new ApiError({ kind: 'middleware', status: 0, statusText: '', body: error, headers: new Headers(), request: { method: '', url: '', params: typeof params === 'function' ? undefined : params } }),
             () => pollUntil(endpoint, params as P, options),
           ),
         )

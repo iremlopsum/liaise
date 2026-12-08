@@ -10,7 +10,7 @@ import {
 } from 'liaise'
 import type {
   Result, CallOptions, Middleware, MiddlewareContext, ApiConfig, RequestConfig,
-  FetchOptions, WithHeadersOptions, PollOptions, PaginateOptions, StandardSchemaV1,
+  FetchOptions, WithHeadersOptions, PollOptions, PollParams, Pollable, PaginateOptions, StandardSchemaV1,
 } from 'liaise'
 import { retryMiddleware, logMiddleware, cacheMiddleware } from 'liaise/middleware'
 import { mockFetch, jsonResponse, successResult, errorResult } from 'liaise/testing'
@@ -78,6 +78,9 @@ async function main() {
   poll(api.list, last => ({ cursor: last?.data.items.length }), () => {}, pollEvery)
   // @ts-expect-error — `after` is not a param of api.list
   poll(api.list, () => ({ after: 'x' }), () => {}, pollEvery)
+  // a PollParams value, as a wrapper forwards it
+  const forward = <P extends object, R>(ep: Pollable<P, R>, p: PollParams<P, R>) => poll(ep, p, () => {}, pollEvery)
+  forward(api.list, last => ({ cursor: last?.data.next ?? undefined }))()
 
   const opUser = new Operation<{ id: string }, { user: User }>({ operation: gql`query U($id: ID!) { user(id: $id) { id name } }` })
   const flat = createGraphQL({ endpoint: 'https://api.example.com/graphql', operations: { opUser } })

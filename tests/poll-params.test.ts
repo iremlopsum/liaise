@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createApi, createGraphQL, defineRequest, Operation, gql, poll, pollUntil } from '../src/index.js'
 import { mockFetch, jsonResponse } from '../src/testing.js'
-import type { Result } from '../src/index.js'
+import type { Middleware, Result } from '../src/index.js'
 
 type Feed = { latest: number }
 let mock: ReturnType<typeof mockFetch>
@@ -64,6 +64,7 @@ describe('poll: params as a function', () => {
     expect(seen[0].error?.body).toBe(boom)
     expect(mock.calls).toHaveLength(0)
     expect(reported).toHaveBeenCalledTimes(1)
+    expect(reported.mock.calls[0][0]).toBe('[liaise] poll: the params function failed:')
     await vi.advanceTimersByTimeAsync(1000)
     stop()
     expect(seen[1].error).toBeNull()
@@ -108,6 +109,23 @@ describe('poll: params as a function', () => {
 })
 
 describe('pollUntil: params as a function', () => {
+  it("leaves the timeout Result's params on the last request sent when a middleware answers the next attempt", async () => {
+    const api = client()
+    let answered = 0
+    // Answers every attempt after the first itself, so only the first request is sent.
+    let first: Result<unknown> | undefined
+    const cached: Middleware = async (_ctx, next) => (answered++ ? first! : (first = await next()))
+    const done = pollUntil(api.changes, last => ({ since: last?.data.latest ?? 0 }), {
+      every: 1000, giveUpAfter: 2500, until: () => false, middleware: [cached],
+    })
+    await vi.advanceTimersByTimeAsync(2500)
+    const result = await done
+    expect(mock.calls).toHaveLength(1)
+    expect(result.error?.request.url).toBe('https://api.test/changes?since=0')
+    expect(result.error?.request.params).toEqual({ since: 0 })
+  })
+
+
   it('moves the cursor until `until` holds', async () => {
     const api = client()
     const done = pollUntil(api.changes, last => ({ since: last?.data.latest ?? 0 }), { every: 1000, until: r => r.data.latest >= 30 })

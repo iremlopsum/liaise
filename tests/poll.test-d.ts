@@ -51,6 +51,15 @@ describe('poll params as a function (#31)', () => {
     pollUntil(phone.dial, last => ({ call: last ? 'y' : 'x' }), { every: 1000, until: () => true })
   })
 
+  it('takes a PollParams value, as a wrapper forwards it', () => {
+    const forward = <P extends object, R>(ep: Pollable<P, R>, params: PollParams<P, R>) => {
+      poll(ep, params, () => {}, { every: 1000 })
+      return pollUntil(ep, params, { every: 1000, until: () => true })
+    }
+    forward(feed.changes, last => ({ since: last?.data.latest }))
+    forward(feed.changes, { since: 1 })
+  })
+
   it('exports PollParams', () => {
     expectTypeOf<PollParams<{ since?: number }, Feed>>().toEqualTypeOf<{ since?: number } | ((last: SuccessResult<Feed> | undefined) => { since?: number })>()
   })
