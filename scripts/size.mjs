@@ -59,6 +59,8 @@ const entries = {
 // poll.ts (measured on top of piece 6: core + polling 9845 → 9949 B, core entry 14742 → 14849 B,
 // core + middleware 16402 → 16500 B, core + testing 15967 → 16069 B). REST only, GraphQL only and
 // core + pager are unchanged. No budget raised.
+// 5.5.0 (piece 8, queueMiddleware) adds 197 B to the middleware entry (measured on top of piece 7:
+// core + middleware 16500 → 16697 B). Every other row is unchanged. No budget raised.
 const budgets = { 'REST only': 7700, 'GraphQL only': 5900, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 14900, 'core + middleware': 17100, 'core + testing': 16700 }
 
 let failed = false

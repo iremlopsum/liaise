@@ -647,3 +647,98 @@ export function cacheMiddleware(options?: {
   Object.defineProperty(fn, WHEN_SKIPPED, { value: refresh })
   return fn
 }
+
+// -----------------------------------------------------------------------------
+// queueMiddleware
+// -----------------------------------------------------------------------------
+
+/** Options for {@link queueMiddleware}. */
+export interface QueueOptions {
+  /**
+   * Which line a call joins. Calls with the same key go one at a time, in the
+   * order they reach the middleware. Default: one line per endpoint (the
+   * request name, and on GraphQL the operation type too, so a split client's
+   * query and mutation of one name keep separate lines).
+   */
+  key?: (ctx: MiddlewareContext) => string
+}
+
+/**
+ * Resolves when `ahead` does, or when `signal` aborts, whichever is first.
+ * Never rejects; the abort listener is removed either way.
+ */
+function waitInLine(ahead: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+  if (!signal) return ahead
+  return new Promise(resolve => {
+    if (signal.aborted) return resolve()
+    const done = (): void => { signal.removeEventListener('abort', done); resolve() }
+    signal.addEventListener('abort', done, { once: true })
+    void ahead.then(done)
+  })
+}
+
+/**
+ * Sends calls with the same key one at a time, in the order they reach it: a
+ * call calls `next()` only after every earlier call in its line has settled,
+ * success or error (5.5.0, #30).
+ *
+ * The wait counts against the call's own deadline: it watches
+ * `ctx.request.signal`, which holds the caller's signal and `timeout`. A call
+ * whose signal aborts while it waits leaves the line at once, ending with that
+ * signal's reason, so the client reports `'abort'` or `'timeout'` and `fetch` is
+ * never called. Calls behind it stop waiting for it, not for the calls ahead of
+ * it. A call whose signal aborts after it left the line frees the line then,
+ * even if a middleware below it is stuck.
+ *
+ * `result.retry()` runs the pipeline again, so it joins the back of the line.
+ * Listed above `retryMiddleware`, retries keep the call's place. Each
+ * `queueMiddleware()` call has its own lines, like each `cacheMiddleware()`
+ * has its own store. With `dedupe` on the same endpoint, a call reaches the
+ * network only after the one ahead has settled, so `dedupe` cancels nothing in
+ * that line; it still cancels across lines when `key` splits an endpoint.
+ *
+ * @example
+ * ```ts
+ * // Card moves on a board must reach the server in the order they were made.
+ * const boardQueue = queueMiddleware({ key: () => 'board' })
+ * const moveCard = defineRequest<Card, MoveBody>()({
+ *   method: 'POST',
+ *   path: '/projects/:project_id/move/',
+ *   middleware: [boardQueue],
+ * })
+ * ```
+ */
+export function queueMiddleware(options?: QueueOptions): Middleware {
+  // The last entry of each line: it resolves once every call in the line so
+  // far has settled or left. Entries never reject.
+  const lines = new Map<string, Promise<void>>()
+  const keyOf = options?.key
+  return async (ctx, next) => {
+    // A key function that throws fails this call before it joins a line.
+    const key = keyOf ? String(keyOf(ctx)) : `${ctx.operationType ?? ''}\u0000${ctx.requestName}`
+    const ahead = lines.get(key) ?? Promise.resolve()
+    let settle!: () => void
+    const mine = new Promise<void>(resolve => { settle = resolve })
+    // The next call waits for everyone ahead AND this one: a call that leaves
+    // early (an abort) still holds the ones behind it until those ahead settle.
+    const entry = ahead.then(() => mine)
+    lines.set(key, entry)
+    void entry.then(() => { if (lines.get(key) === entry) lines.delete(key) })
+    const signal = ctx.request.signal
+    // A call that ends while a middleware below ignores its signal (a stuck token
+    // refresh) is settled by the client's backstop, but its next() never returns:
+    // free the line too, after the backstop's one-macrotask grace.
+    const release = (): void => { setTimeout(settle, 0) }
+    try {
+      await waitInLine(ahead, signal)
+      // Left the line on an abort: end here with the signal's own reason, which the
+      // client reports as 'abort' or 'timeout'. fetch is never called.
+      if (signal?.aborted) throw signal.reason
+      signal?.addEventListener('abort', release, { once: true })
+      return await next()
+    } finally {
+      signal?.removeEventListener('abort', release)
+      settle()
+    }
+  }
+}
