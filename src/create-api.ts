@@ -655,6 +655,13 @@ export function createApi<TRequests extends Record<string, Request<any, any>>>(
             // has — and undefined when a per-call timeout set this caller's own.
             // The share step uses it to tell a give-up to that deadline (one
             // failure, however many callers hit it) from the caller's own.
+            // What dedupe keys this call by: the endpoint, the copy, then a
+            // key function's answer for the caller's own params (5.5.0, #29). A
+            // key function that throws fails setup, like a refused param.
+            const dedupeBy = request.config.dedupe
+            const dedupeLane = typeof dedupeBy === 'function' && copy.dedupe
+              ? `${name}${copy.lane}\u0001${String(dedupeBy(params))}`
+              : name + copy.lane
             const { signal: operation, endpointDeadline } = callBudget(
               options.timeout,
               request.config.timeout,
@@ -722,7 +729,7 @@ export function createApi<TRequests extends Record<string, Request<any, any>>>(
 
                 if (request.config.dedupe && copy.dedupe && !dedupeController) {
                   const external = ctx.request.signal ?? callerSignal
-                  const tracked = dedupeTracker.track(name + copy.lane, external)
+                  const tracked = dedupeTracker.track(dedupeLane, external)
                   dedupeController = tracked.controller
                   ctx.request.signal = tracked.signal
                   own(tracked.signal, external)
@@ -1294,7 +1301,7 @@ export function createApi<TRequests extends Record<string, Request<any, any>>>(
               // it first: nobody is waiting on it.
               if (request.config.dedupe && dedupeController) {
                 if (preempted) dedupeController.abort()
-                dedupeTracker.clear(name + copy.lane, dedupeController)
+                dedupeTracker.clear(dedupeLane, dedupeController)
               }
 
               // The operation is over on whichever side won, so its merges can
