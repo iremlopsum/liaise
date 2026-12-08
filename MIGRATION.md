@@ -8,6 +8,45 @@ For the full record of what changed in each release, see [CHANGELOG.md](./CHANGE
 
 ---
 
+## Upgrading to 5.5.0
+
+Most apps need no changes. Check the items below that apply to you.
+
+- **A GraphQL client that relies on retried mutations.** `retryMiddleware` now sends a mutation once. Pass
+  `mutations: true` to retry mutations as before, either on the client's retry or only on the operations that are safe
+  to send twice. On a flat client (`operations`), a document liaise can't read as a query or a mutation, such as a
+  `subscription`, counts as a mutation, so it is no longer retried or cached by default either.
+- **A GraphQL cache with `methods: ['POST']` that is meant to cache mutations.** It no longer does. Pass
+  `mutations: true` as well.
+- **Code that edits data from a cached call.** Cached `data` is frozen, so editing it throws a `TypeError` in
+  strict-mode code, which includes every ES module; elsewhere the edit silently does nothing. Copy it first
+  (`[...data].sort()`, `{ ...data, name }`). Those copy only the top level, and nested objects stay frozen.
+- **A middleware outside the cache that transforms `data` in place,** such as client middleware over an endpoint's
+  cache. In strict-mode code the call now fails with `kind: 'middleware'`. Return new data instead, as in
+  `{ ...result, data: transform(result.data) }`.
+- **Objects the app shares with cached data.** Freezing works in place, so an object reachable from `data` that the
+  app also holds, such as a fixture or a schema default, is frozen too.
+- **A call that skips the cache to keep its answer out of it.** `skipMiddleware: [cache]` now stores a successful
+  answer in place of the cached one, and the data it returns is frozen like any cached data. Nothing replaces the old
+  behavior, and no use for it is known.
+- **A test that compares `error.request` whole.** `ApiError.request` has a new `name` field: the key of the endpoint or
+  operation, or `''` on an error built outside a call. A GraphQL error's `request` also has `operationType`, `'query'`
+  or `'mutation'`. Add them to the expected object:
+
+```ts
+// Before
+expect(result.error!.request).toEqual({ method: 'GET', url: 'https://api.example.com/users/1', params: { id: 1 } })
+
+// After
+expect(result.error!.request).toEqual({ method: 'GET', url: 'https://api.example.com/users/1', params: { id: 1 }, name: 'getUser' })
+```
+
+- **`poll` or `pollUntil` params with a field named `bind`.** A plain params object with a `bind` field no longer
+  compiles. Pass a function that returns it instead, `() => ({ bind })`. A caller that passes a function gets a poll of
+  its own rather than sharing one.
+
+---
+
 ## Upgrading to 5.4.0
 
 No action needed. 5.4.0 adds `createPager()` for numbered, cursor and infinite-scroll pagination, and `truncated` on what `paginate` returns. `paginate`'s return type is now `Pages<R>`, a subtype of the async generator it was before, so existing code compiles unchanged.

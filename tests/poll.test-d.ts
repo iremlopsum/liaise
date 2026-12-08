@@ -51,6 +51,14 @@ describe('poll params as a function (#31)', () => {
     pollUntil(phone.dial, last => ({ call: last ? 'y' : 'x' }), { every: 1000, until: () => true })
   })
 
+  it('refuses plain params with a bind field, and takes them from a function', () => {
+    const tie = defineRequest<Feed, { bind: string }>()({ method: 'GET', path: '/tie' })
+    const knot = createApi({ baseUrl: 'https://api.test', requests: { tie } })
+    // @ts-expect-error — plain params can't have bind (MIGRATION.md, 5.5.0)
+    poll(knot.tie, { bind: 'x' }, () => {}, { every: 1000 })
+    poll(knot.tie, () => ({ bind: 'x' }), () => {}, { every: 1000 })
+  })
+
   it('takes a PollParams value, as a wrapper forwards it', () => {
     const forward = <P extends object, R>(ep: Pollable<P, R>, params: PollParams<P, R>) => {
       poll(ep, params, () => {}, { every: 1000 })
