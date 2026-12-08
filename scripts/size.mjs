@@ -14,6 +14,8 @@ const entries = {
   'core entry': `export * from './dist/index.js'`,
   'core + middleware': `export * from './dist/index.js'; export * from './dist/built-in-middleware.js'`,
   'core + testing': `export * from './dist/index.js'; export * from './dist/testing.js'`,
+  'server entry': `export * from './dist/server.js'`,
+  'core + server': `export * from './dist/index.js'; export * from './dist/server.js'`,
 }
 
 // Gzip budgets in bytes, about 5-10% above the measured value. Raising one is a
@@ -71,7 +73,12 @@ const entries = {
 // REST only 7498 → 7507 B, core + polling 10131 → 10140 B, core + pager 10425 → 10434 B, core entry
 // 15094 → 15102 B, core + middleware 16943 → 16954 B, core + testing 16349 → 16354 B).
 // route-match.ts is server-only and in no row. No budget raised.
-const budgets = { 'REST only': 7700, 'GraphQL only': 5900, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 15800, 'core + middleware': 17100, 'core + testing': 16700 }
+// liaise/server, task 3: the entry and readInput. So far the entry exports only types, so
+// `server entry` measures 20 B (an empty module) and `core + server` equals the core entry,
+// 15102 B; readInput is internal and joins a row once a later task exports something that uses it.
+// Both rows are new: budgets 100 B (a tripwire above the empty module) and 16300 B (core entry
+// plus ~8%). REST only (7507 B) and core entry (15102 B) are unchanged.
+const budgets = { 'REST only': 7700, 'GraphQL only': 5900, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 15800, 'core + middleware': 17100, 'core + testing': 16700, 'server entry': 100, 'core + server': 16300 }
 
 let failed = false
 for (const [name, contents] of Object.entries(entries)) {

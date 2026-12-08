@@ -15,6 +15,7 @@ import type {
 import { retryMiddleware, logMiddleware, cacheMiddleware, queueMiddleware } from 'liaise/middleware'
 import type { QueueOptions } from 'liaise/middleware'
 import { mockFetch, jsonResponse, successResult, errorResult } from 'liaise/testing'
+import type { HandlerContext, HandlerResult } from 'liaise/server'
 
 type User = { id: string; name: string }
 const queueBy: QueueOptions = { key: ctx => ctx.requestName }
@@ -110,6 +111,13 @@ async function main() {
   const declared: string | undefined = f.error?.code
   const declaredPayload: unknown = f.error?.payload
   console.log(declared, declaredPayload)
+  // liaise/server: a handler's context and what it may return
+  const hctx: HandlerContext = { request: new globalThis.Request('https://api.example.com/'), signal: new AbortController().signal }
+  const hres: HandlerResult<User, 'conflict'> = { data: { id: '1', name: 'Ada' }, status: 201 }
+  const hfail: HandlerResult<User, 'conflict'> = { error: { code: 'conflict', payload: { reason: 'taken' } } }
+  // @ts-expect-error — 'gone' is not a declared code
+  const hbad: HandlerResult<User, 'conflict'> = { error: { code: 'gone' } }
+  console.log(hctx, hres, hfail, hbad)
   const ac: Partial<ApiConfig<Record<string, never>>> = { baseUrl: '/' }
   const fo: FetchOptions = { keepalive: true }
   const po: PaginateOptions<{ cursor?: string }, Page> = { next: () => null }
