@@ -66,6 +66,11 @@ const entries = {
 // GraphQL only 5560 → 5591 B, core + polling 9949 → 10131 B, core + pager 10251 → 10425 B, core
 // entry 14849 → 15094 B, core + middleware 16697 → 16943 B, core + testing 16069 → 16349 B).
 // ParamsOf is types only. Raised: core entry 14900 → 15800.
+// liaise/server, task 1 (the token grammar hoisted to PATH_TOKEN in path-params.ts, shared
+// with the server's route matcher): the named constant costs a few bytes in every client (measured:
+// REST only 7498 → 7507 B, core + polling 10131 → 10140 B, core + pager 10425 → 10434 B, core entry
+// 15094 → 15102 B, core + middleware 16943 → 16954 B, core + testing 16349 → 16354 B).
+// route-match.ts is server-only and in no row. No budget raised.
 const budgets = { 'REST only': 7700, 'GraphQL only': 5900, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 15800, 'core + middleware': 17100, 'core + testing': 16700 }
 
 let failed = false

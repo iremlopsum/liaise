@@ -1,0 +1,107 @@
+// =============================================================================
+// route-match.ts — Match a request path against an endpoint's path template
+// =============================================================================
+//
+// Server side only: nothing reachable from src/index.ts imports this file.
+// The grammar is the one buildUrl fills (PATH_TOKEN), so a URL the client built
+// for a template always matches that template here.
+// =============================================================================
+
+import { PATH_TOKEN } from './path-params.js'
+
+/** A compiled route. Only these three fields are part of the contract. */
+export interface CompiledRoute {
+  /** Upper-case HTTP method. */
+  method: string
+  /** The template with a trailing slash removed. */
+  template: string
+  /** How many path segments have no `:name` token; a higher count is more specific. */
+  literals: number
+}
+
+type Segment = { literal: string } | { name: string; suffix: string }
+
+interface Parts {
+  segments: Segment[]
+  query: URLSearchParams
+}
+
+// Kept out of CompiledRoute so the exported shape stays opaque.
+const parts = new WeakMap<CompiledRoute, Parts>()
+
+const dropTrailingSlash = (path: string) => (path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path)
+
+function compileSegment(text: string): Segment {
+  PATH_TOKEN.lastIndex = 0
+  const token = PATH_TOKEN.exec(text)
+  // A token starts the segment, so what follows its name is literal text.
+  if (!token || token.index !== 0) return { literal: text }
+  return { name: token[2], suffix: text.slice(token[0].length) }
+}
+
+/**
+ * Compiles an endpoint's method and path template (which may carry a fixed query
+ * string, e.g. '/items/bulk?dryRun=false') into a route for `matchRoute`.
+ */
+export function compileRoute(method: string, template: string): CompiledRoute {
+  const at = template.indexOf('?')
+  const path = dropTrailingSlash(at === -1 ? template : template.slice(0, at))
+  const query = new URLSearchParams(at === -1 ? '' : template.slice(at + 1))
+  // The first piece is the empty text before the leading '/'; it is not a segment.
+  const segments = path.split('/').slice(1).map(compileSegment)
+  const route: CompiledRoute = {
+    method: method.toUpperCase(),
+    template: path + (at === -1 ? '' : template.slice(at)),
+    literals: segments.filter(segment => 'literal' in segment).length,
+  }
+  parts.set(route, { segments, query })
+  return route
+}
+
+/**
+ * The decoded path params when `pathname` and `query` match the route, else `null`.
+ * Never throws: a malformed '%' escape in a captured value is a non-match.
+ */
+export function matchRoute(route: CompiledRoute, pathname: string, query: URLSearchParams): Record<string, string> | null {
+  const compiled = parts.get(route)
+  if (!compiled) return null
+
+  // Split on '/' before decoding, so an encoded '%2F' in a value stays inside its segment.
+  const raw = dropTrailingSlash(pathname).split('/').slice(1)
+  if (raw.length !== compiled.segments.length) return null
+
+  const params: Record<string, string> = {}
+  for (let i = 0; i < raw.length; i++) {
+    const segment = compiled.segments[i]
+    const text = raw[i]
+    if ('literal' in segment) {
+      if (text !== segment.literal) return null
+      continue
+    }
+    if (!text.endsWith(segment.suffix) || text.length === segment.suffix.length) return null
+    let value: string
+    try {
+      value = decodeURIComponent(text.slice(0, text.length - segment.suffix.length))
+    } catch {
+      return null
+    }
+    // A name used twice ('/orgs/:id/members/:id') must carry one value.
+    if (segment.name in params && params[segment.name] !== value) return null
+    params[segment.name] = value
+  }
+
+  for (const [key, value] of compiled.query) {
+    if (!query.getAll(key).includes(value)) return null
+  }
+  return params
+}
+
+/** Method plus normalized template with param names erased, for the duplicate check. */
+export function routeKey(route: CompiledRoute): string {
+  const compiled = parts.get(route)
+  const path = compiled
+    ? '/' + compiled.segments.map(segment => ('literal' in segment ? segment.literal : `:${segment.suffix}`)).join('/')
+    : route.template
+  const query = compiled ? compiled.query.toString() : ''
+  return `${route.method} ${path}${query ? `?${query}` : ''}`
+}

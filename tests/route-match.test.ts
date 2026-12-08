@@ -1,0 +1,71 @@
+import { describe, it, expect } from 'vitest'
+import { compileRoute, matchRoute, routeKey } from '../src/utils/route-match.js'
+import { buildUrl } from '../src/utils/path-params.js'
+
+const match = (method: string, template: string, path: string, query = '') =>
+  matchRoute(compileRoute(method, template), path, new URLSearchParams(query))
+
+describe('matchRoute', () => {
+  it('captures a path param, with or without a trailing slash', () => {
+    expect(match('GET', '/notes/:id', '/notes/n1')).toEqual({ id: 'n1' })
+    expect(match('GET', '/notes/:id', '/notes/n1/')).toEqual({ id: 'n1' })
+  })
+
+  it('does not match a path with the param missing or empty', () => {
+    expect(match('GET', '/notes/:id', '/notes')).toBeNull()
+    expect(match('GET', '/notes/:id', '/notes/')).toBeNull()
+    expect(match('GET', '/notes/:id', '/notes//')).toBeNull()
+  })
+
+  it('does not match a path with extra or different segments', () => {
+    expect(match('GET', '/notes/:id', '/notes/n1/extra')).toBeNull()
+    expect(match('GET', '/notes/:id', '/other/n1')).toBeNull()
+  })
+
+  it('captures several params', () => {
+    expect(match('GET', '/orgs/:org/repos/:repo', '/orgs/acme/repos/liaise')).toEqual({ org: 'acme', repo: 'liaise' })
+  })
+
+  it('matches literal text after a token in the same segment', () => {
+    expect(match('GET', '/users/:id.json', '/users/42.json')).toEqual({ id: '42' })
+    expect(match('GET', '/users/:id.json', '/users/42')).toBeNull()
+  })
+
+  it('needs a repeated param to carry the same value every time', () => {
+    expect(match('GET', '/orgs/:id/members/:id', '/orgs/a/members/a')).toEqual({ id: 'a' })
+    expect(match('GET', '/orgs/:id/members/:id', '/orgs/a/members/b')).toBeNull()
+  })
+
+  it('needs the query pairs the template names', () => {
+    expect(match('POST', '/items/bulk?dryRun=false', '/items/bulk', 'dryRun=false')).toEqual({})
+    expect(match('POST', '/items/bulk?dryRun=false', '/items/bulk', 'dryRun=false&x=1')).toEqual({})
+    expect(match('POST', '/items/bulk?dryRun=false', '/items/bulk')).toBeNull()
+    expect(match('POST', '/items/bulk?dryRun=false', '/items/bulk', 'dryRun=true')).toBeNull()
+  })
+
+  it('reads back a value the client built, and returns null on a malformed escape (RF 1)', () => {
+    const built = buildUrl('https://x', '/files/:name', { name: 'a/b c?%' }).url
+    expect(match('GET', '/files/:name', new URL(built).pathname)).toEqual({ name: 'a/b c?%' })
+    expect(() => match('GET', '/files/:name', '/files/%E0%A4%A')).not.toThrow()
+    expect(match('GET', '/files/:name', '/files/%E0%A4%A')).toBeNull()
+  })
+
+  it('treats a colon inside a segment as literal text', () => {
+    expect(match('GET', '/time/12:30', '/time/12:30')).toEqual({})
+    expect(match('GET', '/time/12:30', '/time/12:45')).toBeNull()
+    expect(match('GET', '/time/12:30', '/time/12')).toBeNull()
+  })
+})
+
+describe('compileRoute and routeKey', () => {
+  it('keys a route by method and normalized template, ignoring param names', () => {
+    expect(routeKey(compileRoute('get', '/a/:x/'))).toBe(routeKey(compileRoute('GET', '/a/:y')))
+    expect(routeKey(compileRoute('GET', '/a/:x'))).not.toBe(routeKey(compileRoute('POST', '/a/:x')))
+    expect(routeKey(compileRoute('GET', '/a/:x'))).not.toBe(routeKey(compileRoute('GET', '/a/b')))
+  })
+
+  it('counts the segments with no token as literals', () => {
+    expect(compileRoute('GET', '/orgs/:org/repos').literals).toBe(2)
+    expect(compileRoute('GET', '/users/:id.json').literals).toBe(1)
+  })
+})
