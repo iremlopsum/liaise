@@ -38,9 +38,15 @@ export interface PagerBaseOptions extends Omit<CallOptions, 'signal'> {
   /**
    * Stops the pager: aborts what's in flight. Every later move resolves with a
    * `kind: 'abort'` error whose `body` is the signal's reason, and sends nothing.
+   * A move in flight ends with one last change (`loading: false`), which
+   * subscribed listeners get: to stop silently, unsubscribe first, then abort.
    */
   signal?: AbortSignal
-  /** Keep visited pages, so going back shows them without a request. Default `true`. */
+  /**
+   * Keep visited pages, so going back shows them without a request. Default `true`.
+   * The pager's own cache: a `cacheMiddleware` on the endpoint still answers its
+   * requests, `refresh()` included, unless `skipMiddleware` names it.
+   */
   cache?: boolean
 }
 
@@ -111,6 +117,10 @@ export interface PagerState<P, R, T = never> {
  * endpoint honoured its signal, and never changes `state`.
  */
 export interface Pager<P, R, T = never> {
+  /**
+   * Updated before each move returns: a move the cache answers has shown its
+   * page (`loading` `false`); one that sends has set `loading` and `target`.
+   */
   readonly state: PagerState<P, R, T>
   /** `listener` is called with no arguments after each change. Returns the unsubscribe function. */
   subscribe(listener: () => void): () => void
@@ -126,7 +136,7 @@ export interface Pager<P, R, T = never> {
   next(): Promise<Result<R> | null>
   /** List mode: `null`. */
   prev(): Promise<Result<R> | null>
-  /** Fetches the current page again, past the cache, and replaces its entry. List mode: pages 1..`loaded`, replacing `items`; a failure keeps them and sets `error`. */
+  /** Fetches the current page again, past the pager's cache (not an endpoint's `cacheMiddleware`), and replaces its entry. While it loads, `target === page`. List mode: pages 1..`loaded`, replacing `items`; a failure keeps them and sets `error`. */
   refresh(): Promise<Result<R> | null>
   /** New base params (a filter change): forgets the cache (and cursor history) and opens page 1, never `from`. */
   setParams(params: P): Promise<Result<R> | null>

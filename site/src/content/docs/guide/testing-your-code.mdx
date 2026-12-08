@@ -45,6 +45,14 @@ expect(String(r.error?.body)).toMatch(/no route matched GET \/api\/users\/42/)
 
 An empty array for a route behaves the same way, with a descriptive `Error` in `error.body`.
 
+## Testing a pager
+
+A pager calls its endpoint like any other call, so `mockFetch` drives it too. Create the pager against your real client, await its moves, and check `pager.state`:
+
+<Example name="testing-pager" />
+
+Each move resolves once its page is shown, so `pager.state` is settled after the `await`. The route function reads `offset` from the URL, so each page gets its own answer, and `mock.calls` shows the two requests, `/api/orders?offset=0&limit=25` and `?offset=25&limit=25`.
+
 ## Stubbing a Result directly
 
 To stub at the `Result` level instead of the `fetch` level, `successResult(data)` and `errorResult(status, body)` build a well-formed `Result`. This uses Vitest's `vi.spyOn`, and any runner's equivalent works the same way:
