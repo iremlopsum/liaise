@@ -15,7 +15,8 @@ import type {
 import { retryMiddleware, logMiddleware, cacheMiddleware, queueMiddleware } from 'liaise/middleware'
 import type { QueueOptions } from 'liaise/middleware'
 import { mockFetch, jsonResponse, successResult, errorResult } from 'liaise/testing'
-import type { HandlerContext, HandlerResult } from 'liaise/server'
+import { implement } from 'liaise/server'
+import type { HandlerContext, HandlerResult, Route } from 'liaise/server'
 
 type User = { id: string; name: string }
 const queueBy: QueueOptions = { key: ctx => ctx.requestName }
@@ -118,6 +119,17 @@ async function main() {
   // @ts-expect-error — 'gone' is not a declared code
   const hbad: HandlerResult<User, 'conflict'> = { error: { code: 'gone' } }
   console.log(hctx, hres, hfail, hbad)
+  // implement: the input schema and the handler are checked against the definition
+  type SaveUser = { id: string; name: string }
+  const saveUser = defineRequest<User, SaveUser>()({ method: 'PUT', path: '/users/:id', errors: { conflict: 409 } })
+  const schemaOf = <T>(): StandardSchemaV1<T> => ({ '~standard': { version: 1, vendor: 'use', validate: value => ({ value: value as T }) } })
+  const saveRoute: Route = implement(saveUser, { input: schemaOf<SaveUser>() }, async (input, c) =>
+    c.signal.aborted ? { error: { code: 'conflict' } } : { data: { id: input.id, name: input.name } })
+  // @ts-expect-error — the schema has no `name`
+  implement(saveUser, { input: schemaOf<{ id: string }>() }, () => ({ data: { id: '1', name: 'Ada' } }))
+  // @ts-expect-error — `gone` is not a declared code
+  implement(saveUser, {}, () => ({ error: { code: 'gone' } }))
+  console.log(saveRoute.method, saveRoute.path)
   const ac: Partial<ApiConfig<Record<string, never>>> = { baseUrl: '/' }
   const fo: FetchOptions = { keepalive: true }
   const po: PaginateOptions<{ cursor?: string }, Page> = { next: () => null }
