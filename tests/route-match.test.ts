@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { compileRoute, matchRoute, routeKey } from '../src/utils/route-match.js'
-import { buildUrl } from '../src/utils/path-params.js'
+import { buildUrl, PATH_TOKEN } from '../src/utils/path-params.js'
 
 const match = (method: string, template: string, path: string, query = '') =>
   matchRoute(compileRoute(method, template), path, new URLSearchParams(query))
@@ -97,6 +97,11 @@ describe('compileRoute and routeKey', () => {
     expect(routeKey(compileRoute('GET', '/a?x=1&x=2'))).toBe(routeKey(compileRoute('GET', '/a?x=2&x=1')))
     expect(routeKey(compileRoute('GET', '/a?x=1&y=2'))).not.toBe(routeKey(compileRoute('GET', '/a?x=1')))
     expect(routeKey(compileRoute('GET', '/a?x=1'))).not.toBe(routeKey(compileRoute('GET', '/a?x=2')))
+  })
+
+  it("leaves the shared PATH_TOKEN's lastIndex at 0 for its next exec or test caller", () => {
+    compileRoute('GET', '/orgs/:org/repos/:repo')
+    expect(PATH_TOKEN.lastIndex).toBe(0)
   })
 
   it('counts the segments with no token as literals', () => {

@@ -43,9 +43,12 @@ function asInUrl(text: string): string {
   }
 }
 
+// The same grammar without the `g` flag: exec on the shared global PATH_TOKEN would leave its
+// lastIndex behind for the next caller.
+const TOKEN = new RegExp(PATH_TOKEN.source)
+
 function compileSegment(text: string): Segment {
-  PATH_TOKEN.lastIndex = 0
-  const token = PATH_TOKEN.exec(text)
+  const token = TOKEN.exec(text)
   // A token starts the segment, so what follows its name is literal text.
   if (!token || token.index !== 0) return { literal: asInUrl(text) }
   return { name: token[2], suffix: asInUrl(text.slice(token[0].length)) }
