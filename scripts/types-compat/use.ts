@@ -10,7 +10,7 @@ import {
 } from 'liaise'
 import type {
   Result, CallOptions, Middleware, MiddlewareContext, ApiConfig, RequestConfig,
-  FetchOptions, WithHeadersOptions, PollOptions, PollParams, Pollable, PaginateOptions, StandardSchemaV1,
+  FetchOptions, WithHeadersOptions, PollOptions, PollParams, Pollable, PaginateOptions, StandardSchemaV1, ParamsOf,
 } from 'liaise'
 import { retryMiddleware, logMiddleware, cacheMiddleware, queueMiddleware } from 'liaise/middleware'
 import type { QueueOptions } from 'liaise/middleware'
@@ -101,7 +101,10 @@ async function main() {
   const t: Result<User> = errorResult({ kind: 'timeout', request: { name: 'getUser' } })
   console.log(s, f, t)
 
-  const cfg: RequestConfig = { method: 'GET', path: '/x' }
+  const cfg: RequestConfig = { method: 'GET', path: '/x', errors: { conflict: 409 } }
+  const declared: string | undefined = f.error?.code
+  const declaredPayload: unknown = f.error?.payload
+  console.log(declared, declaredPayload)
   const ac: Partial<ApiConfig<Record<string, never>>> = { baseUrl: '/' }
   const fo: FetchOptions = { keepalive: true }
   const po: PaginateOptions<{ cursor?: string }, Page> = { next: () => null }
@@ -109,6 +112,21 @@ async function main() {
   type Schema = StandardSchemaV1<User>
   const _schema: Schema | undefined = undefined
   console.log(_schema)
+
+  // ParamsOf: each field's input type, or its output type where the input is unknown (a coerced field)
+  type Query = { since: number; q: string; limit: number }
+  type QueryInput = {
+    readonly '~standard': {
+      readonly version: 1
+      readonly vendor: string
+      readonly validate: (value: unknown) => { readonly value: Query }
+      readonly types?: { readonly input: { since: unknown; q: string; limit?: number }; readonly output: Query }
+    }
+  }
+  const params: ParamsOf<QueryInput> = { since: 1, q: 'x' }
+  // @ts-expect-error — since takes the output type, a number
+  const badParams: ParamsOf<QueryInput> = { since: '1', q: 'x' }
+  console.log(params, badParams)
 }
 main()
 

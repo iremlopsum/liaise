@@ -48,10 +48,11 @@ export class AbortedRead {
   constructor(readonly cause: unknown, readonly reason: unknown) {}
 }
 
-async function readBody(response: Response, read: ReadAs): Promise<unknown> {
+async function readBody(response: Response, read: ReadAs, errorsAsText: boolean): Promise<unknown> {
   // 'none' describes the success shape only; an error body is diagnostic and
-  // is read as JSON text, exactly as create-api.ts always did.
-  const as = !response.ok && read === 'none' ? 'json' : read
+  // is read as JSON text, exactly as create-api.ts always did. An endpoint
+  // that declares errors reads every error body as text, to look for its code.
+  const as = !response.ok && (read === 'none' || errorsAsText) ? 'json' : read
   switch (as) {
     case 'blob':
       return response.blob()
@@ -92,7 +93,7 @@ async function readBody(response: Response, read: ReadAs): Promise<unknown> {
  * the read failed, before any decoding has run. A parse failure later on
  * therefore can never be mistaken for the abort.
  */
-export async function sendExchange(url: string, init: RequestInit, read: ReadAs, send?: FetchFunction): Promise<Exchange> {
+export async function sendExchange(url: string, init: RequestInit, read: ReadAs, send?: FetchFunction, errorsAsText = false): Promise<Exchange> {
   // The client's own fetch, else the global one, looked up now, so a stub or
   // polyfill installed after the client was built is the one used (5.2.0).
   // Called through a local, unbound: `window.fetch` called as a method of
@@ -102,7 +103,7 @@ export async function sendExchange(url: string, init: RequestInit, read: ReadAs,
   const fetchNow = send ?? fetch
   const response = await fetchNow(url, init)
   try {
-    return { response, body: await readBody(response, read), readFailed: false, readError: undefined }
+    return { response, body: await readBody(response, read, errorsAsText), readFailed: false, readError: undefined }
   } catch (readError) {
     if (init.signal?.aborted === true) throw new AbortedRead(readError, init.signal.reason)
     return { response, body: undefined, readFailed: true, readError }
@@ -120,9 +121,9 @@ export async function sendExchange(url: string, init: RequestInit, read: ReadAs,
  * (whatwg-fetch, React Native) must still read as 'timeout' to every waiting
  * caller.
  */
-export function sendSharedExchange(url: string, init: RequestInit & { signal: AbortSignal }, read: ReadAs, send?: FetchFunction): Promise<Exchange> {
+export function sendSharedExchange(url: string, init: RequestInit & { signal: AbortSignal }, read: ReadAs, send?: FetchFunction, errorsAsText = false): Promise<Exchange> {
   const signal = init.signal
-  return sendExchange(url, init, read, send).catch((err: unknown) => {
+  return sendExchange(url, init, read, send, errorsAsText).catch((err: unknown) => {
     if (signal.aborted && !(err instanceof AbortedRead)) throw new AbortedRead(err, signal.reason)
     throw err
   })

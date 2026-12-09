@@ -27,7 +27,7 @@ The `retry()` of a `Result` from `successResult` or `errorResult` resolves to th
 
 | `kind` | `status` | `response` | `body` when left out | Other options |
 | ------ | -------- | ---------- | -------------------- | ------------- |
-| `'http'` | `status`, 500 when left out | A `Response` with that status | `null` | `statusText`, `headers`, and `partialData` for a GraphQL error |
+| `'http'` | `status`, 500 when left out | A `Response` with that status | `null` | `statusText`, `headers`, `partialData` for a GraphQL error, and `code` and `payload` for a declared error (the body then defaults to `{ code, payload }`) |
 | `'parse'` | `status`, a 2xx, 200 when left out | A `Response` with that status | `''`, the empty-body case | `statusText`, `headers` |
 | `'network'` | 0 | `null` | A `TypeError('Failed to fetch')` | |
 | `'timeout'` | 0 | `null` | An `Error` named `'TimeoutError'` | |

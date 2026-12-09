@@ -278,12 +278,16 @@ export type ErrorResultOptions =
       /** Defaults to 500. */
       status?: number
       statusText?: string
-      /** `null` when left out. */
+      /** `null` when left out, or `{ code, payload }` when `code` is given. */
       body?: unknown
       headers?: HeadersInit
       request?: ErrorResultRequest
       /** GraphQL partial data, for stubbing a GraphQL error (with `statusText: 'GraphQL Error'`). */
       partialData?: unknown
+      /** A declared error's name (`RequestConfig.errors`), for `error.code`. */
+      code?: string
+      /** The declared error's payload, for `error.payload`. Used only with `code`. */
+      payload?: unknown
     }
   | {
       kind: 'parse'
@@ -345,7 +349,7 @@ function defaultBody(kind: 'network' | 'timeout' | 'abort' | 'middleware'): Erro
  * ```ts
  * errorResult(404, { message: 'not found' })
  * errorResult({ kind: 'timeout' })
- * errorResult({ kind: 'http', status: 409, body, request: { name: 'saveNote' } })
+ * errorResult({ kind: 'http', status: 409, code: 'conflict', payload, request: { name: 'saveNote' } })
  * ```
  */
 export function errorResult<T>(status: number, body?: unknown): Result<T>
@@ -363,7 +367,12 @@ export function errorResult<T>(statusOrOptions: number | ErrorResultOptions, bod
   if (options.kind === 'http' || options.kind === 'parse') {
     const status = options.status ?? (options.kind === 'http' ? 500 : 200)
     const statusText = options.statusText ?? ''
-    const errorBody = options.body !== undefined ? options.body : options.kind === 'http' ? null : ''
+    const code = options.kind === 'http' ? options.code : undefined
+    const payload = options.kind === 'http' ? options.payload : undefined
+    // A declared error's body is the wire format the server sends, unless one is given.
+    const errorBody = options.body !== undefined ? options.body
+      : code !== undefined ? { code, payload }
+        : options.kind === 'http' ? null : ''
     const headers = new Headers(options.headers)
     const response = NULL_BODY_STATUSES.has(status)
       ? new Response(null, { status, statusText, headers })
@@ -376,6 +385,7 @@ export function errorResult<T>(statusOrOptions: number | ErrorResultOptions, bod
       headers,
       request,
       ...(options.kind === 'http' && options.partialData !== undefined ? { partialData: options.partialData } : {}),
+      ...(code !== undefined ? { code, payload } : {}),
     })
     const result: ErrorResult<T> = createErrorResult<T>(error, response, async () => result)
     return result

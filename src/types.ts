@@ -167,6 +167,45 @@ export type StandardResult<Output> =
 export type InferOutput<S> = S extends StandardSchemaV1<infer O> ? O : never
 
 /**
+ * The type a schema accepts, read from the `types` phantom. Unlike
+ * `InferOutput`, the phantom is the only source here: `validate` takes
+ * `unknown`, so it never names the input. Zod, Valibot and ArkType set the
+ * phantom; a schema without it gives `unknown`.
+ */
+export type InferInput<S> =
+  S extends { readonly '~standard': { readonly types?: infer T } }
+    ? NonNullable<T> extends { readonly input: infer I } ? ([NonNullable<T>] extends [never] ? unknown : I) : unknown
+    : unknown
+
+/**
+ * A client's params type from a server's input schema, field by field: the
+ * field's input type, or its output type where the input is `unknown`, which
+ * is how a coercing schema (`z.coerce.number()`) types a value that arrives
+ * as a string, and an array of such values (a repeated query key). Optionality
+ * follows the input, so a field with a default may be left out. A schema with
+ * no input phantom gives its output type. One level deep: a coerced field
+ * inside a nested object, or on only some branches of a union, stays `unknown`.
+ *
+ * Types only. The client never validates its own params (they are typed
+ * already, and validating would cost every call); the server does, with the
+ * schema this type was read from.
+ */
+export type ParamsOf<S> = unknown extends InferInput<S>
+  ? InferOutput<S>
+  : ParamsFromFields<InferInput<S>, InferOutput<S>>
+
+// A field whose input is `unknown`, or an array of `unknown` (a repeated query key that
+// coerces), takes its output type. Fields are mapped one level deep: params are flat.
+type ParamsFromFields<I, O> = {
+  [K in keyof I]: K extends keyof O ? FieldFrom<I[K], O[K]> : I[K]
+}
+
+type FieldFrom<I, O> =
+  unknown extends I ? O
+    : I extends ReadonlyArray<infer E> ? (unknown extends E ? O : I)
+      : I
+
+/**
  * Configuration object passed to the `Request` class constructor.
  *
  * Each API endpoint is defined as a `new Request<TParams, TResponse>(config)`.
@@ -259,6 +298,22 @@ export interface RequestConfig<TParams = any> {
    * path that checks this — see `SchemaConflictGuard` in `define-request.ts`.
    */
   schema?: StandardSchemaV1<unknown>
+
+  /**
+   * The errors this endpoint's server sends on purpose, by name and status:
+   * `{ conflict: 409, notFound: 404 }`. A response with that status whose
+   * JSON body is `{ "code": "conflict", "payload": ... }` gives an `'http'`
+   * error with `error.code` and `error.payload` set. Any other response stays
+   * an ordinary `'http'` error. Statuses are 400–599: a 2xx is a success and
+   * is never checked.
+   *
+   * On an endpoint that declares errors, a non-2xx body is read as text
+   * whatever the `responseType`, so a `blob`, `arrayBuffer` or `formData`
+   * endpoint's declared errors are recognized too: its `error.body` is then
+   * the parsed JSON, or the text. A `text` endpoint keeps the text. REST only:
+   * GraphQL operations don't take it.
+   */
+  errors?: Readonly<Record<string, number>>
 
   /**
    * When `true`, enables auto-cancellation of duplicate in-flight requests.

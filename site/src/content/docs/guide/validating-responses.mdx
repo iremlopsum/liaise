@@ -87,4 +87,4 @@ const me = new Operation<Record<string, never>, z.infer<typeof MeSchema>>({
 
 A schema for the inner object alone, `UserSchema` here, would refuse every response, because `data` has no `id` at its top level.
 
-**Next:** [Cancelling, deadlines and stale requests](/guide/cancelling-deadlines-and-stale-requests/) ends calls you no longer need, or that take too long.
+**Next:** [A contract for both ends](/guide/a-contract-for-both-ends/) types a client's params from the schema your server checks them with.

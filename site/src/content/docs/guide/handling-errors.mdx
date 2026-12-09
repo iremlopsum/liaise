@@ -90,4 +90,17 @@ Report those two and leave out `error.request.params`: it holds the variables as
 
 `report` stands for your tracker. A middleware can read the same two facts as `ctx.requestName` and `ctx.operationType` ([Query or mutation](/reference/middlewarecontext/#query-or-mutation)).
 
+## Errors the server sends on purpose
+
+Some errors are part of an endpoint's contract: a save that conflicts with a newer version, or a name that's already taken. Declare them on the definition with `errors`, by name and status, and the server's answer arrives as `error.code` and `error.payload`, with no parsing by hand:
+
+<Example name="declared-errors" />
+
+- **The server sends the declared status with a JSON body, `{ "code": "<name>", "payload": … }`.** `error.code` is set when the status and the body's `code` match a name the definition declares. `error.payload` is the body's `payload`, as the server sent it. liaise doesn't check its shape, so cast it or validate it yourself.
+- **Anything else stays an ordinary `'http'` error:** an undeclared code, a declared code with another status, a body with no `code`, or a body that isn't JSON. `error.body` is what it would be without `errors` (on a JSON endpoint, `null` for a body that isn't JSON), so an older client and a newer server never misread each other.
+- **The rest of the error is unchanged.** `kind` is `'http'`, `retryMiddleware` retries a declared 5xx like any 5xx, and with `share` every caller gets the code and its own copy of the payload.
+- **Declare statuses from 400 to 599.** A 2xx is a success and is never checked.
+- **On a `blob`, `arrayBuffer` or `formData` endpoint,** declaring errors makes liaise read an error body as text, so the code is found there too. `error.body` is then the parsed JSON, or the text when it isn't JSON, instead of a `Blob` or a buffer. A `text` endpoint keeps the text in `error.body`, and liaise parses a copy to find the code.
+- **REST only.** GraphQL operations don't take `errors`: a GraphQL server reports errors in the response's `errors` array ([GraphQL errors](/guide/graphql/#graphql-errors)).
+
 **Next:** [Sending data](/guide/sending-data/) shows where each param goes: the path, the query string or the body.

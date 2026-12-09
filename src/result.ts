@@ -100,6 +100,12 @@ interface ApiErrorOptions {
    * `undefined` for every REST error and for GraphQL responses carrying no data.
    */
   partialData?: unknown
+
+  /** A declared error's name, from the body's `code`. See `RequestConfig.errors`. */
+  code?: string
+
+  /** A declared error's `payload`, as the server sent it. Set only with `code`. */
+  payload?: unknown
 }
 
 // -----------------------------------------------------------------------------
@@ -187,6 +193,20 @@ export class ApiError {
    */
   readonly partialData?: unknown
 
+  /**
+   * The name of a declared error (`RequestConfig.errors`): set when the
+   * response's status and its JSON body's `code` match a name the endpoint
+   * declares. `undefined` on every other error.
+   */
+  readonly code?: string
+
+  /**
+   * The declared error's `payload`, as the server sent it, set only with
+   * `code`. Not validated: the client has no payload schema, so it never
+   * rejects one (a payload that fails a schema would keep its `code`).
+   */
+  readonly payload?: unknown
+
   constructor(options: ApiErrorOptions) {
     this.status = options.status
     this.kind = options.kind
@@ -199,6 +219,11 @@ export class ApiError {
       ? { ...request, name: request.name ?? '' }
       : { ...request, name: request.name ?? '', operationType }
     this.partialData = options.partialData
+    // Only a declared error has the two keys, so `'code' in error` tells it apart.
+    if (options.code !== undefined) {
+      this.code = options.code
+      this.payload = options.payload
+    }
   }
 }
 
