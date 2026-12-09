@@ -1,9 +1,11 @@
 // liaise/server over real HTTP, with real fetch from a liaise client. Two hosts serve the handler: a
 // node:http server with a small bridge of our own (IncomingMessage to a web Request, the Response back
-// to the socket), and a Hono app (app.mount with a prefix, Hono middleware in front) on @hono/node-server.
+// to the socket), and a Hono app on @hono/node-server with Hono middleware in front, mounted both ways
+// Hono offers: the app.mount method (deprecated in Hono 4) and hono/mount (the only form in Hono 5).
 import http from 'node:http'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
+import { mount as honoMount } from 'hono/mount'
 import { describe, it, expect, afterEach } from 'vitest'
 import { z } from 'zod/v4'
 import { createApi } from '../../src/create-api.js'
@@ -92,7 +94,11 @@ describe('liaise/server over HTTP', () => {
     expect(await outside.text()).toBe('{"code":"notFound"}')
   })
 
-  it("runs under Hono's app.mount('/api', handler) with no basePath, behind Hono middleware", async () => {
+  const honoMounters: [string, (app: Hono, handler: Handler) => void][] = [
+    ["app.mount('/api', handler)", (app, handler) => { app.mount('/api', handler) }],
+    ["app.all('/api/*', honoMount(handler))", (app, handler) => { app.all('/api/*', honoMount(handler)) }],
+  ]
+  it.each(honoMounters)("runs under Hono's %s with no basePath, behind Hono middleware", async (_name, mountOn) => {
     const order: string[] = []
     const recorded = [
       implement(saveNote, { input: saveNoteInput }, input => {
@@ -109,7 +115,7 @@ describe('liaise/server over HTTP', () => {
       c.header('x-from-hono', 'yes')
     })
     // Hono strips '/api' before the handler sees the request, so liaise gets no basePath.
-    app.mount('/api', mount(recorded))
+    mountOn(app, mount(recorded))
     const port = await new Promise<number>(ready => {
       open.push(serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, info => ready(info.port)) as http.Server)
     })

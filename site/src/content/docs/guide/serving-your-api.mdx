@@ -115,16 +115,19 @@ The [liaise/server reference](/reference/liaise-server/) lists every option and 
 
 The handler is a function from a `Request` to a `Promise<Response>`. How it meets a request depends on whether the host strips the prefix you mount it under.
 
-**Hono** strips the prefix itself when you use `app.mount`, as Hono documents, so you don't set `basePath`:
+**Hono** strips the prefix when it mounts a handler, so you don't set `basePath`. Hono 5 mounts a handler with `mount` from `hono/mount`:
 
 {/* untyped: needs Hono, which liaise doesn't depend on */}
 ```ts
 import { Hono } from 'hono'
+import { mount as honoMount } from 'hono/mount'
 import { mount } from 'liaise/server'
 
 const app = new Hono()
-app.mount('/api', mount(routes, { onError: report }))
+app.all('/api/*', honoMount(mount(routes, { onError: report })))
 ```
+
+On Hono 4, `app.mount('/api', mount(routes))` does the same, and older Hono 4 releases have only that.
 
 **Bun, Deno and Cloudflare Workers** hand over the full URL. Pass the prefix as `basePath`, and a request outside it is a `404`:
 
@@ -146,7 +149,7 @@ import { serve } from '@hono/node-server'
 serve({ fetch: mount(routes, { basePath: '/api' }), port: 3000 })
 ```
 
-liaise's own tests run the Hono setup above over real HTTP: `app.mount` with a prefix and no `basePath`, a Hono middleware in front, and `@hono/node-server` as the server. They also run `basePath` on a Node server that passes full URLs, through a small bridge written in the tests, so the Node snippet joins two tested pieces but isn't run as written. Bun, Deno and Workers aren't run at all; those snippets follow each host's documentation.
+liaise's own tests run both of those Hono forms over real HTTP, each with a Hono middleware in front and `@hono/node-server` as the server, on a Hono 4 release that has both. They don't run Hono 5. They also run `basePath` on a Node server that passes full URLs, through a small bridge written in the tests, so the Node snippet joins two tested pieces but isn't run as written. Bun, Deno and Workers aren't run at all; those snippets follow each host's documentation.
 
 ## Test the client against the server
 

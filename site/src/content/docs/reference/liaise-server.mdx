@@ -58,7 +58,7 @@ A result that has both `data` and `error`, or neither, or isn't an object, answe
 
 | Option | Type | What it does |
 | ------ | ---- | ------------ |
-| `basePath` | `string` | A prefix the host doesn't strip, such as `/api`. Routes match the path after it, and a request outside it is a `404`. Leave it out when the host strips the prefix itself, as Hono's `app.mount` does. |
+| `basePath` | `string` | A prefix the host doesn't strip, such as `/api`. Routes match the path after it, and a request outside it is a `404`. Leave it out when the host strips the prefix itself, as Hono does when it mounts a handler. |
 | `onError` | `(error, { request, route }) => void` | Called once for each failure that answers `500`. `route` is `{ method, path }`: the method in uppercase and the template with a leading slash and no trailing one. An `onError` that throws, or returns a rejected promise, is ignored. Without it nothing is logged. |
 
 `onError` is called for: a handler that throws or rejects; a result that isn't a valid `HandlerResult`; a status outside 2xx; an undeclared code; a payload that fails its schema; data of the wrong type for the `responseType`; an input schema that throws. A handler that rejects with an `AbortError` after the client hung up is one of these as well, so filter on `request.signal.aborted` if you don't want it.
