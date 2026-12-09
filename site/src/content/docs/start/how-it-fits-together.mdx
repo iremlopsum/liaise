@@ -91,7 +91,7 @@ An endpoint definition holds what both ends of a call must agree on: the method,
 
 | Piece | What it is |
 | ----- | ---------- |
-| `implement` | Binds a definition to the schema that checks what comes in and the handler that answers it. The compiler checks both against the definition. |
+| `implement` | Binds a definition to the schema that checks what comes in and the handler that answers it, and gives back a route. The compiler checks the schema and the handler against the definition. |
 | `mount` | Turns your routes into one fetch handler: a function from a web `Request` to a `Response`, which your host runs. |
 
 One definition then feeds both ends. Here `getNote` is defined once:
@@ -101,7 +101,7 @@ getNote → createApi → api.getNote({ id: 'n1' }) → Result      the client
 getNote → implement → mount → handler(request) → Response    the server
 ```
 
-The server half is optional. A liaise client calls any HTTP API, whatever its server is written in, and a client bundle never contains `liaise/server`: it is a separate import, and nothing in `liaise` imports it.
+The server half is optional. A liaise client calls any HTTP API, whatever its server is written in. And your client bundle never contains `liaise/server`: it is a separate import, and nothing in `liaise` imports it.
 
 [A contract for both ends](/guide/a-contract-for-both-ends/) shows how to share the definitions, and how to type the client's params from the server's schema. [Serving your API](/guide/serving-your-api/) shows `implement` and `mount` at work, and what stays with your host.
 

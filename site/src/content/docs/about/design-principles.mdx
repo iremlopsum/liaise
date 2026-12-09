@@ -9,7 +9,7 @@ This page explains the seven choices liaise is built on, and why it makes each o
 
 A thrown error doesn't show up in a function's type, so nothing reminds you to catch it, and one missed `try` breaks the page. A returned error is part of the type. TypeScript makes you check `error` before you can read `data`, and every failure arrives in the same shape. [Handling errors](/guide/handling-errors/) shows that shape and the six kinds of failure.
 
-The server side keeps the same rule. A `liaise/server` handler returns `{ data }` or `{ error }`, like a client call, and a handler that throws becomes a `500` response. The handler that `mount` returns always resolves to a `Response`: it never rejects ([When the server fails](/guide/serving-your-api/#when-the-server-fails)).
+The server side keeps the same rule. A `liaise/server` handler returns `{ data }` or `{ error }`, like a client call. A handler that throws anyway becomes a `500` response. The handler that `mount` returns always resolves to a `Response`: it never rejects ([When the server fails](/guide/serving-your-api/#when-the-server-fails)).
 
 The one exception is a configuration mistake. An endpoint or a GraphQL operation that sets both `share` and `dedupe` throws when you create the client, so you find the mistake straight away ([When not to share](/guide/sharing-identical-requests/#when-not-to-share)). `mount` throws in the same way while you set it up, for a mistake such as two routes with the same method and path.
 
