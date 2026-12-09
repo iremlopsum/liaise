@@ -31,7 +31,7 @@ The handler's second argument is `{ request, signal }`: the raw web `Request` an
 - **Path params fill from the path,** decoded. A path param wins over a body or query field of the same name.
 - **The rest comes from the query string on a `GET` or `DELETE`, and from the JSON body on any other method.** `bodyAs` on the definition swaps the two, the same as it does for the client ([Sending data](/guide/sending-data/)).
 - **A fixed query on the template stays out of the input.** For `/items/search?kind=fast` the schema gets the caller's fields without `kind`, so a strict schema doesn't need to list it.
-- **A repeated query key is an array.** Query values are strings, so a schema coerces them: `z.coerce.number()` reads `?limit=20` as `20`.
+- **Query values are strings,** so a schema coerces them: `z.coerce.number()` reads `?limit=20` as `20`. A list or a flag needs more, as [Lists and flags in the query](#lists-and-flags-in-the-query) shows.
 - **An empty body is fine where the input comes from the body.** The input is then the path params alone: the query isn't read there, with a body or without one.
 
 A request that can't become input is refused before your handler runs:
@@ -43,6 +43,14 @@ A request that can't become input is refused before your handler runs:
 | Input the schema refuses | `400` `{"code":"invalid","payload":{"issues":[…]}}` |
 
 Each entry in `issues` is `{ message, path? }`, and `path` is absent or empty for an issue at the root. Declare `invalid: 400` on the definition and the client gets `error.code === 'invalid'` with the issues at `error.payload.issues`. Without it, the same answer is an ordinary `'http'` error with status 400 and the JSON in `error.body`.
+
+### Lists and flags in the query
+
+A query key sent two or more times arrives as an array, a key sent once as a string, and a key that isn't there as `undefined`. A client that sends `tag: ['a']` or `tag: []` therefore reaches the schema with `'a'` or with nothing, and `z.array(z.string())` answers both with a `400`. This schema takes all three:
+
+<Example name="serving-query-lists" />
+
+`ParamsOf` gives the client `{ tag: string[]; archived?: boolean }`, and the handler gets `tag` as an array every time. Don't use `z.coerce.boolean()` for a flag in the query: it reads `?archived=false` as `true`, because it converts any string that isn't empty to `true`. `flag` reads `'true'` and `'false'` and refuses anything else.
 
 ## What a handler returns
 
