@@ -111,4 +111,12 @@ describe('playground examples do what their hints say', () => {
       '/items?offset=0&limit=25 200',
     ])
   })
+
+  it('both ends: save, conflict and invalid reach the client by name, and nothing goes to the network', async () => {
+    const ok = await run('both-ends')
+    expect(ok.log).toEqual(['saved n1: hello', 'conflict: n1 already says "hello"', 'invalid: body must be a non-empty string'])
+    expect(ok.net).toHaveLength(0)
+    expect((await run('both-ends', [["await save('n2', '')", "await save('n2', 'ok')"]])).log.at(-1)).toBe('saved n2: ok')
+    expect((await run('both-ends', [["await save('n2', '')", "await save('n1', 'third')"]])).log.at(-1)).toBe('conflict: n1 already says "hello"')
+  })
 })

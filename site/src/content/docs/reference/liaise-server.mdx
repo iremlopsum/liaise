@@ -1,0 +1,99 @@
+---
+title: "liaise/server"
+description: "Everything liaise/server exports: implement, mount, their options, the shape a handler returns, and every status mount answers with."
+order: 11.5
+---
+This page lists what `liaise/server` exports and every answer `mount` gives. Look here when you need an option, a status code or the exact shape of a handler's result. [Serving your API](/guide/serving-your-api/) shows how the pieces fit.
+
+| Export | Kind | What it is |
+| ------ | ---- | ---------- |
+| `implement(definition, schemas, handler)` | function | Binds a definition to its schemas and a handler. Returns a `Route`. |
+| `mount(routes, options?)` | function | Turns routes into one fetch handler, `(request: Request) => Promise<Response>`. |
+| `Route` | type | What `implement` returns: the definition's `method` and `path`. `mount` reads the rest from it, and it accepts only a value `implement` made. |
+| `HandlerContext` | type | `{ request: Request; signal: AbortSignal }`, the handler's second argument. |
+| `HandlerResult<R, C>` | type | What a handler returns. See [HandlerResult](#handlerresult). |
+| `MountOptions` | type | The options of `mount`. See [mount options](#mount-options). |
+
+It is a separate entry point, and nothing in `liaise` imports it, so a client bundle never contains it. It uses web-standard `Request` and `Response` and runs wherever those exist.
+
+## implement()
+
+{/* untyped: the call's shape, not code */}
+```ts
+implement(definition, { input?, errors? }, (input, ctx) => HandlerResult | Promise<HandlerResult>): Route
+```
+
+| Argument | What it is |
+| -------- | ---------- |
+| `definition` | An endpoint from `defineRequest`, or a `Request`. Its method and path make the route. Its `bodyAs` decides whether the rest of the params come from the query string or the body. Its `errors` say which codes a handler may return, and with which status. |
+| `schemas.input` | A Standard Schema for the params. Optional. Without it the handler's `input` is `unknown`: the path, query and body fields as one flat object. With one, the handler gets the schema's output, and the compiler checks that `ParamsOf` of the schema matches the definition's params. A path param the definition types `string \| number` takes a schema field typed `string`, `number` or `string \| number`. |
+| `schemas.errors` | A Standard Schema per declared error name. Optional. A declared error's `payload` is sent as that schema's output, so transforms apply. A name the definition doesn't declare is a type error. |
+| `handler` | `(input, ctx) => HandlerResult`, sync or async. `ctx` is `{ request, signal }`. |
+
+A definition whose params are `FormData`, a `Blob`, an `ArrayBuffer`, a `URLSearchParams` or a stream can't be implemented: it is a compile error, and a request with such a body is a `415` at runtime.
+
+`implement` never throws. A definition or schema it can't use shows up when `mount` runs: `mount` throws for a definition it couldn't read, and a bad schema or handler answers each request with a `500` and one `onError` call.
+
+## HandlerResult
+
+A handler returns one of two shapes:
+
+```ts
+type HandlerResult<R, C extends string> =
+  | { data: R; status?: number; headers?: HeadersInit }
+  | { error: { code: C; payload?: unknown }; headers?: HeadersInit }
+```
+
+| Field | Rule |
+| ----- | ---- |
+| `data` | The definition's response type. Sent according to its `responseType`: `json` as `application/json`, `text` as `text/plain; charset=utf-8`, `blob` as the blob's own type or `application/octet-stream`, `arrayBuffer` as `application/octet-stream`, `formData` as multipart, `none` with no body. Data of another runtime type than the `responseType` needs is a handler bug and answers `500`. |
+| `status` | A whole number from 200 to 299. Default `200`, and `204` for `responseType: 'none'`. Anything else is a handler bug and answers `500`. |
+| `error.code` | One of the definition's declared error names. At compile time the type is limited to those names. At runtime an undeclared one answers `500`. |
+| `error.payload` | Sent as `{ "code": …, "payload": … }` with the declared name's status, as that name's `errors` schema outputs it. A payload the schema refuses answers `500`. |
+| `headers` | Added to the response. A `content-type` here wins over the default, on an error response too. |
+
+A result that has both `data` and `error`, or neither, or isn't an object, answers `500`.
+
+## mount options
+
+| Option | Type | What it does |
+| ------ | ---- | ------------ |
+| `basePath` | `string` | A prefix the host doesn't strip, such as `/api`. Routes match the path after it, and a request outside it is a `404`. Leave it out when the host strips the prefix itself, as Hono's `app.mount` does. |
+| `onError` | `(error, { request, route }) => void` | Called once for each failure that answers `500`. `route` is `{ method, path }`: the method in uppercase and the template with a leading slash and no trailing one. An `onError` that throws, or returns a rejected promise, is ignored. Without it nothing is logged. |
+
+`onError` is called for: a handler that throws or rejects; a result that isn't a valid `HandlerResult`; a status outside 2xx; an undeclared code; a payload that fails its schema; data of the wrong type for the `responseType`; an input schema that throws. A handler that rejects with an `AbortError` after the client hung up is one of these as well, so filter on `request.signal.aborted` if you don't want it.
+
+## Every answer mount produces
+
+| Status | Body | When |
+| ------ | ---- | ---- |
+| The handler's `status`, or `200` / `204` | the data, per `responseType` | The handler returned `{ data }`. |
+| The declared status | `{"code":"<name>","payload":…}` | The handler returned `{ error }` with a declared code. |
+| `400` | `{"code":"invalid","payload":{"issues":[{"message":"…","path":[…]}]}}` | The input schema refused the input, or the body wasn't parseable JSON or wasn't an object. `path` is absent for an issue at the root. |
+| `404` | `{"code":"notFound"}` | No route matches the path, or the path is outside `basePath`. |
+| `405` | `{"code":"methodNotAllowed"}`, with an `Allow` header | A route matches the path under another method. `HEAD` and `OPTIONS` count as another method unless a route declares them. |
+| `415` | `{"code":"unsupported"}` | The body's `Content-Type` isn't JSON. An empty body is read as no fields. |
+| `500` | `{"code":"internal"}` | Any failure in your server code, with one `onError` call. The body never says why. |
+
+A client that declares `invalid: 400` or `unsupported: 415` on a definition gets that code in `error.code`. Without the declaration the same answer is an ordinary `'http'` error.
+
+## How routes match
+
+- **A template is the definition's path.** `:name` segments capture a decoded value. A trailing slash on the request is ignored.
+- **A fixed query on the template has to be present.** A route for `/notes?dryRun=false` matches only a request that carries `dryRun=false`.
+- **More literal segments win.** When two templates match one path, `/notes/new` is chosen over `/notes/:id`.
+- **A tie goes to the first route in the array.** Register `/files/:name.json` before `/files/:name`.
+- **The method has to match.** A path that exists only under other methods is a `405`.
+
+## When mount throws
+
+`mount` throws a `TypeError` at setup, and only then, for:
+
+- two routes with the same method and template
+- a value in `routes` that isn't a route from `implement`, such as a plain or spread object
+- a `routes` argument that isn't an array
+- a `basePath` that isn't a string
+
+The handler it returns never rejects.
+
+**Next:** [Exports](/reference/exports/) lists everything each entry point exports.

@@ -1,7 +1,7 @@
 // The playground's tabs, in order. Each id names an example in ./examples/<id>.ts, and every
 // hint is checked: tests/playground.test.ts runs the example and each variant a hint names.
 export interface Scenario {
-  id: 'quick-start' | 'errors' | 'search' | 'share' | 'retry' | 'graphql' | 'polling' | 'pager'
+  id: 'quick-start' | 'errors' | 'search' | 'share' | 'retry' | 'graphql' | 'polling' | 'pager' | 'both-ends'
   label: string
   hint: string
 }
@@ -15,4 +15,5 @@ export const SCENARIOS: Scenario[] = [
   { id: 'graphql', label: 'GraphQL', hint: "Change the id to '404' and the GraphQL error comes back in error.body, with error.partialData. '500' and 'slow' fail as they do over REST." },
   { id: 'polling', label: 'Polling', hint: "Four requests in the network panel, then the finished job. Set giveUpAfter to 600 and it gives up with a timeout; change the id to '404' and it stops at once." },
   { id: 'pager', label: 'Pager', hint: 'Page 3 answers slowly, so the click on 5 cancels it and page 3 never shows. Going back to page 1 comes from the cache: set cache to false and it is a fourth request.' },
+  { id: 'both-ends', label: 'Both ends', hint: "A server and its client in one page: fetchFrom passes each call straight to the mounted handler, so the network panel stays empty. Change the third call's body to 'ok' and it saves. Make it save('n1', 'third') instead and the conflict comes back." },
 ]

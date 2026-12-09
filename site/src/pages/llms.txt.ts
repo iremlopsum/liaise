@@ -13,7 +13,7 @@ export const GET: APIRoute = async () => {
     '',
     `> ${SUMMARY}`,
     '',
-    'Install with `npm install liaise`. It is ESM only and has three entry points: `liaise` (createApi, defineRequest, createGraphQL and the rest), `liaise/middleware` (retryMiddleware, logMiddleware, cacheMiddleware) and `liaise/testing` (mockFetch and Result helpers).',
+    'Install with `npm install liaise`. It is ESM only and has four entry points: `liaise` (createApi, defineRequest, createGraphQL and the rest), `liaise/middleware` (retryMiddleware, logMiddleware, cacheMiddleware), `liaise/testing` (mockFetch, fetchFrom and Result helpers) and `liaise/server` (implement and mount, to serve the same definitions).',
     '',
     `Every page below is linked as Markdown. The same page as HTML is at the same address without \`.md\`, with a trailing slash. All of the docs in one file: ${ROOT}/llms-full.txt`,
     '',

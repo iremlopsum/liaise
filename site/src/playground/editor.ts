@@ -58,6 +58,7 @@ async function loadTypes(base: string) {
   ts.typescriptDefaults.addExtraLib(`export * from './dist/index.js'`, 'file:///node_modules/liaise/index.d.ts')
   ts.typescriptDefaults.addExtraLib(`export * from './dist/built-in-middleware.js'`, 'file:///node_modules/liaise/middleware.d.ts')
   ts.typescriptDefaults.addExtraLib(`export * from './dist/testing.js'`, 'file:///node_modules/liaise/testing.d.ts')
+  ts.typescriptDefaults.addExtraLib(`export * from './dist/server.js'`, 'file:///node_modules/liaise/server.d.ts')
 }
 
 monaco.editor.defineTheme('liaise', {
