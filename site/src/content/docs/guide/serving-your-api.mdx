@@ -19,8 +19,8 @@ The compiler holds your server to the definition:
 
 - **`input` has to match the definition's params, as [`ParamsOf`](/guide/a-contract-for-both-ends/) reads the schema.** A named field the client can send and the schema lacks is a type error, optional fields included, because the server would drop it. So is a field the schema requires and the client may leave out, or one typed differently on the two ends. A params type with an index signature, such as `Record<string, string>`, isn't checked field by field. An optional schema field the definition doesn't have compiles, except when the params are `Record<string, never>`. The client can't send it, so the handler gets the field's default, or `undefined`. A field typed exactly `string | number` in the definition, the type a path param gets when the definition doesn't name it, takes a schema field typed `string`, `number` or `string | number`.
 - **`errors` is optional and keyed by the definition's declared names.** A name the definition doesn't declare is a type error.
-- **The handler returns the response type or a declared code.** `{ error: { code: 'unknownNote' } }` compiles. `{ error: { code: 'gone' } }` doesn't.
-- **A definition whose params are `FormData`, a `Blob`, an array or another body liaise can't read as an object can't be implemented yet.** It is a compile error when the params type is made only of those. A union with a plain object, such as `FormData | { a: string }`, compiles. At runtime a body whose `Content-Type` isn't JSON is a `415`, and a JSON array is a `400`.
+- **The handler returns the response type or a declared code.** `{ error: { code: 'unknownNote' } }` compiles. `{ error: { code: 'gone' } }` doesn't. A core whose error code defaults to `string` has to narrow it, for example to `Result<T, never>` where the definition declares no errors, because an undeclared code is a compile error.
+- **A definition whose params are `FormData`, a `Blob`, an array or another body liaise can't read as an object can't be implemented yet.** It is a compile error when the params type is made only of those. A union with a plain object, such as `FormData | { a: string }`, compiles. At runtime a body whose `Content-Type` is missing or isn't JSON is a `415`, and a JSON array is a `400`.
 
 The handler's second argument is `{ request, signal }`: the raw web `Request` and its `signal`. Read a header or a cookie from `request`, and pass `signal` on to whatever the handler awaits, so work stops when the client hangs up. When the request has a body and the input comes from it, liaise has already read it, so `request.bodyUsed` is `true` and reading the body again fails. Use the input instead.
 
@@ -38,7 +38,7 @@ A request that can't become input is refused before your handler runs:
 
 | Request | Answer |
 | ------- | ------ |
-| A body whose `Content-Type` isn't JSON | `415` `{"code":"unsupported"}` |
+| A body whose `Content-Type` is missing or isn't JSON | `415` `{"code":"unsupported"}` |
 | A body that isn't parseable JSON, or isn't an object | `400` `{"code":"invalid", …}` |
 | Input the schema refuses | `400` `{"code":"invalid","payload":{"issues":[…]}}` |
 
@@ -58,6 +58,12 @@ A handler returns one of two shapes, or a promise of one:
 
 - **`{ data, status?, headers? }`.** `data` is the definition's response type. `status` is a 2xx and defaults to `200`. `204` and `205` can't carry a body, so with any `responseType` other than `'none'` they answer `500`. For a `responseType: 'none'` definition there is no body, and the status defaults to `204`, or is the 2xx you return.
 - **`{ error: { code, payload? }, headers? }`.** `code` is one of the definition's declared names, and the response has that name's status and the body `{ "code": …, "payload": … }`.
+
+The other side may be `null`: `{ data, error: null }` is data, and `{ data: null, error }` is an error. That is the shape liaise's client returns, so a handler can return a core's result in that shape unchanged:
+
+<Example name="serving-core-result" />
+
+`readNote` gives `{ data: note, error: null }` or `{ data: null, error: { code: 'unknownNote' } }`, and `mount` answers the first with a `200` and the second with the declared `404`. A result whose `data` and `error` are both non-null is a bug: the compiler refuses it, and at runtime it answers `500`.
 
 `headers` are added to the response. A `content-type` you set wins over the default, on an error response too.
 
@@ -98,11 +104,13 @@ const handler = mount(routes, {
 `routes` and `report` stand for your own code. `onError` is called exactly once for each of these:
 
 - a handler that throws or rejects
-- a handler that returns something other than `{ data }` or `{ error }`, or a `status` outside 2xx
+- a handler that returns something other than `{ data }` or `{ error }`, a result whose `data` and `error` are both non-null, or a `status` outside 2xx
 - an `error.code` the definition doesn't declare
 - an `error.payload` that fails its schema
 - data of the wrong type for the `responseType`
 - an input schema that throws
+
+`onError` gets what the handler or the input schema threw. For a failure liaise finds in what the handler returned, it gets an `Error` named `ServerFault` whose message says what was wrong, such as `A handler result has both data and error`.
 
 `route.method` is uppercase, and `route.path` is the route's template with a leading slash and no trailing one, such as `/notes/:id`, never the URL that was asked for. An `onError` that throws is ignored, so it can't change the answer. **With no `onError`, nothing is logged**, so pass one.
 
@@ -161,6 +169,30 @@ serve({ fetch: mount(routes, { basePath: '/api' }), port: 3000 })
 ```
 
 liaise's own tests run both of those Hono forms over real HTTP, each with a Hono middleware in front and `@hono/node-server` as the server, on a Hono 4 release that has both. They don't run Hono 5. They also run `basePath` on a Node server that passes full URLs, through a small bridge written in the tests, so the Node snippet joins two tested pieces but isn't run as written. Bun, Deno and Workers aren't run at all; those snippets follow each host's documentation.
+
+## Moving routes over one at a time
+
+A host that already serves routes under a prefix can hand them to liaise one at a time. Register the host's routes first and the mount after them, under the same prefix:
+
+{/* untyped: needs Hono, which liaise doesn't depend on */}
+```ts
+const app = new Hono()
+// Host middleware goes on the prefix, above both.
+app.use('/api/*', hostMiddleware)
+// The host's routes that haven't moved yet come first.
+app.get('/api/legacy', legacy)
+// The mount comes last.
+app.all('/api/*', honoMount(mount(routes, { onError: report })))
+```
+
+`hostMiddleware`, `legacy` and `report` stand for your own code. `mount` then answers everything else under the prefix. liaise's tests run this arrangement on Hono over real HTTP, in both mounting forms, and show:
+
+- The host's route still answers, and so does a liaise route.
+- The middleware on the prefix runs for both: its header is on the host's answer and on liaise's.
+- A path under the prefix that neither serves gets liaise's `404` `{"code":"noRoute"}`, not the host's own 404.
+- A host route's path under a method the host doesn't register reaches `mount` too, and gets the same `404` `{"code":"noRoute"}`. It isn't a `405`, because `mount` knows only its own routes.
+
+Put host middleware such as a body limit on the prefix, above both, not on the host's sub-router. On the prefix it runs for the host's routes and for liaise's.
 
 ## Test the client against the server
 

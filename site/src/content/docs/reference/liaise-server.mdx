@@ -30,7 +30,7 @@ implement(definition, { input?, errors? }, (input, ctx) => HandlerResult | Promi
 | `schemas.errors` | A Standard Schema per declared error name. Optional. A declared error's `payload` is sent as that schema's output, so transforms apply. A name the definition doesn't declare is a type error. |
 | `handler` | `(input, ctx) => HandlerResult`, sync or async. `ctx` is `{ request, signal }`. When the request has a body and the input comes from it, liaise has already read that body by the time the handler runs, so `request.bodyUsed` is `true`. |
 
-A definition whose params are `FormData`, a `Blob`, an `ArrayBuffer`, a `URLSearchParams`, a stream or an array can't be implemented. It is a compile error when the params type is made only of those. A union with a plain object, such as `FormData | { a: string }`, compiles. At runtime a body whose `Content-Type` isn't JSON is a `415`, and a JSON array is a `400`.
+A definition whose params are `FormData`, a `Blob`, an `ArrayBuffer`, a `URLSearchParams`, a stream or an array can't be implemented. It is a compile error when the params type is made only of those. A union with a plain object, such as `FormData | { a: string }`, compiles. At runtime a body whose `Content-Type` is missing or isn't JSON is a `415`, and a JSON array is a `400`.
 
 `implement` never throws. A definition or schema it can't use shows up when `mount` runs: `mount` throws for a definition it couldn't read, and a bad schema or handler answers each request with a `500` and one `onError` call.
 
@@ -40,9 +40,11 @@ A handler returns one of two shapes:
 
 ```ts
 type HandlerResult<R, C extends string> =
-  | { data: R; status?: number; headers?: HeadersInit }
-  | { error: { code: C; payload?: unknown }; headers?: HeadersInit }
+  | { data: R; error?: null; status?: number; headers?: HeadersInit }
+  | { data?: null; error: { code: C; payload?: unknown }; headers?: HeadersInit }
 ```
+
+The other side may be `null`: `{ data, error: null }` is data, and `{ data: null, error }` is an error. That is the shape liaise's client returns, so a handler can return a core's result in that shape unchanged.
 
 | Field | Rule |
 | ----- | ---- |
@@ -52,16 +54,16 @@ type HandlerResult<R, C extends string> =
 | `error.payload` | Sent as `{ "code": …, "payload": … }` with the declared name's status, as that name's `errors` schema outputs it. A payload the schema refuses answers `500`. |
 | `headers` | Added to the response. A `content-type` here wins over the default, on an error response too. |
 
-A result that has both `data` and `error`, or neither, or isn't an object, answers `500`.
+A result answers `500` when `data` and `error` are both non-null, when it has no `data` key and `error` is `null`, `undefined` or absent, or when it isn't an object.
 
 ## mount options
 
 | Option | Type | What it does |
 | ------ | ---- | ------------ |
 | `basePath` | `string` | A prefix the host doesn't strip, such as `/api`. Routes match the path after it, and a request outside it is a `404`. Leave it out when the host strips the prefix itself, as Hono does when it mounts a handler. |
-| `onError` | `(error, { request, route }) => void` | Called once for each failure that answers `500`. `route` is `{ method, path }`: the method in uppercase and the template with a leading slash and no trailing one. An `onError` that throws, or returns a rejected promise, is ignored. Without it nothing is logged. |
+| `onError` | `(error, { request, route }) => void` | Called once for each failure that answers `500`. `error` is what the handler or the input schema threw, or, for a failure liaise detects itself, an `Error` named `ServerFault` whose message says what was wrong. `route` is `{ method, path }`: the method in uppercase and the template with a leading slash and no trailing one. An `onError` that throws, or returns a rejected promise, is ignored. Without it nothing is logged. |
 
-`onError` is called for: a handler that throws or rejects; a result that isn't a valid `HandlerResult`; a status outside 2xx; an undeclared code; a payload that fails its schema; data of the wrong type for the `responseType`; an input schema that throws. A handler that rejects with an `AbortError` after the client hung up is one of these as well, so filter on `request.signal.aborted` if you don't want it.
+`onError` is called for: a handler that throws or rejects; a result that isn't a valid `HandlerResult`; a status outside 2xx; an undeclared code; a payload that fails its schema; data of the wrong type for the `responseType`; an input schema that throws. A handler that rejects with an `AbortError` after the client hung up is one of these as well, so filter on `request.signal.aborted` if you don't want it. For the first and the last of the list, `onError` receives what was thrown. For the others, which liaise detects itself, it receives an `Error` named `ServerFault`: its `message` says what was wrong, and its `cause` holds the value under it when there is one, such as the issues of a payload its schema refused.
 
 ## Every answer mount produces
 
@@ -72,8 +74,10 @@ A result that has both `data` and `error`, or neither, or isn't an object, answe
 | `400` | `{"code":"invalid","payload":{"issues":[{"message":"…","path":[…]}]}}` | The input schema refused the input, or the body wasn't parseable JSON or wasn't an object. `path` is absent or empty for an issue at the root. |
 | `404` | `{"code":"noRoute"}` | No route matches the path, or the path is outside `basePath`. |
 | `405` | `{"code":"methodNotAllowed"}`, with an `Allow` header | A route matches the path under another method. `HEAD` and `OPTIONS` count as another method unless a route declares them. |
-| `415` | `{"code":"unsupported"}` | The body's `Content-Type` isn't JSON. An empty body is read as no fields. |
+| `415` | `{"code":"unsupported"}` | The body's `Content-Type` is missing or isn't JSON. An empty body is read as no fields. |
 | `500` | `{"code":"internal"}` | Any failure in your server code, with one `onError` call. The body never says why. |
+
+An issue's `path` is an array of keys, and a `500` body is `{"code":"internal"}` and nothing else, so a hand-written route beside liaise's may answer these differently until it moves.
 
 A client that declares `invalid: 400` or `unsupported: 415` on a definition gets that code in `error.code`. Without the declaration the same answer is an ordinary `'http'` error.
 
