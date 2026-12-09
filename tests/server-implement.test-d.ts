@@ -109,6 +109,59 @@ describe('implement: what the handler returns', () => {
   })
 })
 
+describe("implement: a core's Result, the client's own shape", () => {
+  type Ok<T> = { data: T; error: null }
+  type Fail<C extends string = string, P = unknown> = { data: null; error: { code: C; payload?: P } }
+  type Result<T, C extends string = string, P = unknown> = Ok<T> | Fail<C, P>
+  const getNote = defineRequest<Note, { id: string }>()({ method: 'GET', path: '/notes/:id' })
+  const core = {} as {
+    save: () => Result<Note, 'conflict'>
+    saveLater: () => Promise<Result<Note, 'conflict'>>
+    read: () => Result<Note, never>
+    loose: () => Result<Note>
+    locked: () => Fail<'locked'>
+  }
+
+  it('accepts a Result whose codes the definition declares, sync and async', () => {
+    implement(saveNote, { input: saveNoteInput }, () => core.save())
+    implement(saveNote, { input: saveNoteInput }, async () => core.save())
+    implement(saveNote, { input: saveNoteInput }, () => core.saveLater())
+    implement(saveNote, { input: saveNoteInput }, () => ({ data: note, error: null }))
+    implement(saveNote, { input: saveNoteInput }, () => ({ data: null, error: { code: 'conflict' } }))
+  })
+
+  it('accepts Result<T, never> on a definition that declares no errors', () => {
+    implement(getNote, {}, () => core.read())
+    implement(getNote, {}, async () => core.read())
+  })
+
+  it('refuses a Result whose code defaults to string', () => {
+    // @ts-expect-error — `string` is wider than the declared `conflict`
+    implement(saveNote, { input: saveNoteInput }, () => core.loose())
+    // @ts-expect-error — getNote declares no errors, so the code has to be `never`
+    implement(getNote, {}, () => core.loose())
+  })
+
+  it('refuses a literal with both data and error set', () => {
+    // @ts-expect-error — one side has to be null or absent
+    implement(saveNote, { input: saveNoteInput }, () => ({ data: note, error: { code: 'conflict' } }))
+  })
+
+  it('refuses a result with neither side set', () => {
+    // @ts-expect-error — no data, and a null error
+    implement(saveNote, { input: saveNoteInput }, () => ({ error: null }))
+    // @ts-expect-error — a Note can't be null
+    implement(saveNote, { input: saveNoteInput }, () => ({ data: null, error: null }))
+  })
+
+  it('refuses a Fail with a code the definition does not declare', () => {
+    // @ts-expect-error — only `conflict` is declared
+    implement(saveNote, { input: saveNoteInput }, () => core.locked())
+    // @ts-expect-error — only `conflict` is declared
+    implement(saveNote, { input: saveNoteInput }, () => ({ data: null, error: { code: 'locked' } }))
+  })
+})
+
 describe('implement: error payload schemas', () => {
   it('accepts a schema for a declared name', () => {
     implement(saveNote, { input: saveNoteInput, errors: { conflict: conflictPayload } }, () => ({ data: note }))

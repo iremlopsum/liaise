@@ -151,6 +151,13 @@ async function main() {
   implement(getUser, { input: byId }, ({ id }) => ({ error: { code: 'unknownUser', payload: { id } } }))
   implement(saveUser, { input: schemaOf<SaveUser>() }, input =>
     input.name === 'stale' ? { error: { code: 'conflict', payload: { id: input.id } } } : { data: input })
+  // A core's Result, the client's own shape with the other side null, returned as it is
+  type CoreResult<T, C extends string> = { data: T; error: null } | { data: null; error: { code: C; payload?: unknown } }
+  const coreSave = (input: SaveUser): CoreResult<User, 'conflict'> =>
+    input.name === 'stale' ? { data: null, error: { code: 'conflict' } } : { data: input, error: null }
+  implement(saveUser, { input: schemaOf<SaveUser>() }, coreSave)
+  // @ts-expect-error — one side has to be null or absent
+  implement(saveUser, {}, () => ({ data: { id: '1', name: 'Ada' }, error: { code: 'conflict' } }))
   // mount: implemented routes as one fetch handler
   const mountOptions: MountOptions = { basePath: '/api', onError: (error, { request, route }) => console.log(error, request.url, route.method, route.path) }
   const serve: (request: globalThis.Request) => Promise<Response> = mount([saveRoute], mountOptions)

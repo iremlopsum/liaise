@@ -66,7 +66,7 @@ export async function readInput(
       } catch {
         return notJson('Body is not JSON')
       }
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return notJson('Body is not JSON')
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return notJson('Body is not a JSON object')
       fields = parsed as Record<string, unknown>
     }
   }

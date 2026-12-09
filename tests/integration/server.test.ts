@@ -144,6 +144,46 @@ describe('liaise/server over HTTP', () => {
     expect(await outside.text()).not.toBe('{"code":"noRoute"}')
   })
 
+  it.each(honoMounters)("moves routes over one at a time under Hono's %s: host routes first, the mount after", async (_name, mountOn) => {
+    const app = new Hono()
+    // Host middleware on the prefix, above both the host's routes and liaise's.
+    app.use('/api/*', async (c, next) => {
+      await next()
+      c.header('x-prefix', 'yes')
+    })
+    // A hand-written route that hasn't moved yet, registered before the mount.
+    app.get('/api/legacy', c => c.json({ from: 'hono' }))
+    mountOn(app, mount(routes))
+    const port = await new Promise<number>(ready => {
+      open.push(serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, info => ready(info.port)) as http.Server)
+    })
+    const base = `http://127.0.0.1:${port}`
+
+    // The host's route still answers.
+    const legacy = await fetch(`${base}/api/legacy`)
+    expect(legacy.status).toBe(200)
+    expect(await legacy.json()).toEqual({ from: 'hono' })
+    expect(legacy.headers.get('x-prefix')).toBe('yes')
+
+    // A liaise route answers under the same prefix.
+    const moved = await fetch(`${base}/api/notes/n1`, {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ body: 'hello' }),
+    })
+    expect(moved.status).toBe(200)
+    expect(await moved.json()).toEqual({ id: 'n1', body: 'hello' })
+    expect(moved.headers.get('x-prefix')).toBe('yes')
+
+    // Any other path under the prefix is liaise's to answer.
+    const unknown = await fetch(`${base}/api/nope`)
+    expect(unknown.status).toBe(404)
+    expect(await unknown.text()).toBe('{"code":"noRoute"}')
+
+    // So is the host route's path under a method the host doesn't register: Hono passes it on.
+    const wrongMethod = await fetch(`${base}/api/legacy`, { method: 'DELETE' })
+    expect(wrongMethod.status).toBe(404)
+    expect(await wrongMethod.text()).toBe('{"code":"noRoute"}')
+  })
+
   it('answers 405 with Allow over the wire', async () => {
     const base = await listen(mount(routes))
     const res = await fetch(`${base}/notes/n1`, { method: 'DELETE' })
