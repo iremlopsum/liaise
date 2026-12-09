@@ -21,11 +21,12 @@ export interface HandlerContext {
 
 /**
  * What a handler returns: `data` (a 2xx `status`, default 200), or a declared `error`.
- * `headers` are added to the response.
+ * The other side may be `null`, so the client's own `{ data, error }` shape can be returned
+ * as it is. Both sides non-null is a handler bug. `headers` are added to the response.
  */
 export type HandlerResult<R, C extends string> =
-  | { data: R; status?: number; headers?: HeadersInit }
-  | { error: { code: C; payload?: unknown }; headers?: HeadersInit }
+  | { data: R; error?: null; status?: number; headers?: HeadersInit }
+  | { data?: null; error: { code: C; payload?: unknown }; headers?: HeadersInit }
 
 /** A definition bound to its server schemas and handler, ready for `mount`. */
 export interface Route {
@@ -89,11 +90,15 @@ type InputGuard<S, P> =
  * it. The compiler holds both to the definition: `input` must describe its params (under
  * `ParamsOf`), `errors` may give a payload schema per declared name, and the handler gets
  * the validated input and may return only the definition's response type or declared codes.
+ * It returns `{ data }` or `{ error }`, or the client's own `{ data, error }` with the other
+ * side `null`.
  *
  * @example
  * ```ts
  * const saveNoteRoute = implement(saveNote, { input: saveNoteInput }, async (input, ctx) =>
  *   input.since < current ? { error: { code: 'conflict' } } : { data: await store.save(input) })
+ * // A core that already returns { data, error: null } or { data: null, error } is returned as is:
+ * const getNoteRoute = implement(getNote, { input: idInput }, ({ id }) => notes.read(id))
  * ```
  */
 export function implement<P extends object, R, E extends string, S extends StandardSchemaV1<any> | undefined = undefined>(

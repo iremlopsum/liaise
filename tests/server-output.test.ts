@@ -114,6 +114,53 @@ describe('toResponse: declared errors', () => {
   })
 })
 
+describe("toResponse: the client's own { data, error } shape", () => {
+  // Asserts rather than throws, so a fault fails the test as an AssertionError that names its reason.
+  async function answered(promise: Promise<Response | ServerFault>) {
+    const value = await promise
+    expect(value, value instanceof ServerFault ? value.reason : '').toBeInstanceOf(Response)
+    return value as Response
+  }
+
+  it('sends { data, error: null } and { data, error: undefined } as data', async () => {
+    for (const error of [null, undefined]) {
+      const res = await answered(toResponse(getNote, { data: { id: 'n1' }, error }, undefined))
+      expect(res.status, String(error)).toBe(200)
+      expect(await res.text(), String(error)).toBe('{"id":"n1"}')
+    }
+  })
+
+  it('sends { data: null, error } as the declared error', async () => {
+    const res = await answered(toResponse(create, { data: null, error: { code: 'conflict', payload: { v: 7 } } }, undefined))
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ code: 'conflict', payload: { v: 7 } })
+  })
+
+  it('answers { data: null, error: null } exactly as { data: null }', async () => {
+    const plain = await answered(toResponse(getNote, { data: null }, undefined))
+    const both = await answered(toResponse(getNote, { data: null, error: null }, undefined))
+    const headers = (res: Response) => {
+      const lines: string[] = []
+      res.headers.forEach((value, name) => lines.push(`${name}: ${value}`))
+      return lines
+    }
+    expect(both.status).toBe(plain.status)
+    expect(headers(both)).toEqual(headers(plain))
+    expect(await both.text()).toBe(await plain.text())
+  })
+
+  it('names a result with both sides set, and one with neither', async () => {
+    const both = await toResponse(create, { data: { id: 'n1' }, error: { code: 'conflict' } }, undefined)
+    expect(both).toBeInstanceOf(ServerFault)
+    expect((both as ServerFault).reason).toBe('A handler result has both data and error')
+    for (const result of [{ error: null }, {}]) {
+      const neither = await toResponse(create, result, undefined)
+      expect(neither, JSON.stringify(result)).toBeInstanceOf(ServerFault)
+      expect((neither as ServerFault).reason).toBe('A handler must return { data } or { error }')
+    }
+  })
+})
+
 describe('toResponse: a handler bug is a ServerFault', () => {
   const schemas = { conflict: z.object({ v: z.number() }) }
   const cycle: Record<string, unknown> = {}

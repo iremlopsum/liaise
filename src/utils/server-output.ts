@@ -71,23 +71,22 @@ export async function toResponse(
 ): Promise<Response | ServerFault> {
   try {
     if (!isObject(result)) return new ServerFault('A handler must return { data } or { error }')
-    const hasData = 'data' in result
-    const hasError = 'error' in result
-    if (hasData === hasError) {
-      return new ServerFault(hasData ? 'A handler result has both data and error' : 'A handler must return { data } or { error }')
-    }
+    // The client's own shape is allowed too, so the empty side may be null: { data, error: null }.
+    const { data, error } = result
+    const isError = error !== null && error !== undefined
+    if (isError && data !== null && data !== undefined) return new ServerFault('A handler result has both data and error')
+    if (!isError && !('data' in result)) return new ServerFault('A handler must return { data } or { error }')
     const headers = result.headers as HeadersInit | undefined
 
-    if (hasData) {
+    if (!isError) {
       const status = result.status ?? (definition.config.responseType === 'none' ? 204 : 200)
       if (typeof status !== 'number' || !Number.isInteger(status) || status < 200 || status > 299) {
         return new ServerFault(`A handler status must be 200-299, got ${String(status)}`)
       }
-      const { body, type } = encode(definition.config.responseType, result.data)
+      const { body, type } = encode(definition.config.responseType, data)
       return build(status, body, type, headers)
     }
 
-    const error = result.error
     if (!isObject(error) || typeof error.code !== 'string') return new ServerFault('A handler error needs a string code')
     const code = error.code
     const declared = definition.config.errors

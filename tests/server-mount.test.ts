@@ -161,6 +161,35 @@ describe('mount: matching', () => {
   })
 })
 
+describe("mount: a handler returns the client's own result shape", () => {
+  // An app's core Result, the shape liaise's client returns: the other side is always null.
+  type Ok<T> = { data: T; error: null }
+  type Fail<C extends string = string, P = unknown> = { data: null; error: { code: C; payload?: P } }
+  type Result<T, C extends string = string, P = unknown> = Ok<T> | Fail<C, P>
+  const ok = <T>(data: T): Ok<T> => ({ data, error: null })
+  const fail = <C extends string, P>(code: C, payload?: P): Fail<C, P> => ({ data: null, error: { code, payload } })
+
+  const save = (input: { id: string; body: string }): Result<Note, 'conflict', Note> =>
+    input.body === 'stale' ? fail('conflict', { id: input.id, body: 'newer' }) : ok(input)
+  const api = createApi({
+    baseUrl: 'https://api.test',
+    requests: { saveNote },
+    fetch: fetchFrom(mount([implement(saveNote, { input: saveNoteInput }, save)])),
+  })
+
+  it('gives the client data for ok(value)', async () => {
+    const { data, error } = await api.saveNote({ id: 'n1', body: 'hello' })
+    expect(error).toBeNull()
+    expect(data).toEqual({ id: 'n1', body: 'hello' })
+  })
+
+  it("gives the client the declared code and payload for fail('conflict', payload)", async () => {
+    const { data, error } = await api.saveNote({ id: 'n1', body: 'stale' })
+    expect(data).toBeNull()
+    expect(error).toMatchObject({ kind: 'http', status: 409, code: 'conflict', payload: { id: 'n1', body: 'newer' } })
+  })
+})
+
 describe('mount: construction', () => {
   it('throws a TypeError naming both routes when two have the same method and template', () => {
     const other = defineRequest<Note, { noteId: string }>()({ method: 'GET', path: '/notes/:noteId' })
@@ -235,6 +264,25 @@ describe('mount: failures and onError', () => {
       expect(onError, JSON.stringify(result)).toHaveBeenCalledTimes(1)
       expect(onError.mock.calls[0][0]).toHaveProperty('reason')
       expect(onError.mock.calls[0][1].route).toEqual({ method: 'PUT', path: '/notes/:id' })
+    }
+  })
+
+  it('answers 500 and reports once for a result whose data or error throws when read', async () => {
+    const thrown = (where: string) => () => { throw new Error(where) }
+    const results = [
+      Object.defineProperty({ data: null }, 'error', { get: thrown('error getter'), enumerable: true }),
+      Object.defineProperty({ error: null }, 'data', { get: thrown('data getter'), enumerable: true }),
+      // `then` answers, so the handler's await passes the Proxy on to the result reader.
+      new Proxy({}, { get: (_target, key) => (key === 'then' ? undefined : thrown('get trap')()), has: thrown('has trap') }),
+    ]
+    for (const result of results) {
+      const onError = vi.fn()
+      const route = implement(getNote, { input: idInput }, () => result as never)
+      await internal(await mount([route], { onError })(at('/notes/n1')))
+      expect(onError).toHaveBeenCalledTimes(1)
+      const [fault] = onError.mock.calls[0] as [{ reason: string; cause: Error }]
+      expect(fault.reason).toBe('A handler result could not be turned into a response')
+      expect(fault.cause.message).toMatch(/getter|trap/)
     }
   })
 
