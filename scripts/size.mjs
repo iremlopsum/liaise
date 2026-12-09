@@ -87,6 +87,10 @@ const entries = {
 // server entry 650 → 3250, core + server 16750 → 19000. REST only and core entry are unchanged.
 // liaise/server, task 7: fetchFrom in liaise/testing (measured: core + testing 16354 → 16444 B). Under
 // its budget, so none raised; every other row is unchanged (REST only 7507 B, core entry 15102 B).
+// liaise/server, final review fixes: the fixed-query tie-break, fixedQuery and a non-global token
+// regex in the matcher, the input's fixed-pair filter and the noRoute code (measured: server entry
+// 3006 → 3135 B, core + server 17585 → 17721 B). Within budget, so none raised; REST only and core
+// entry are unchanged.
 const budgets = { 'REST only': 7700, 'GraphQL only': 5900, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 15800, 'core + middleware': 17100, 'core + testing': 16700, 'server entry': 3250, 'core + server': 19000 }
 
 let failed = false
