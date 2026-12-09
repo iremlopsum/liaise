@@ -105,6 +105,15 @@ describe('mount: matching', () => {
     expect(await (await mount([by, xc])(at('/a/b/c'))).json()).toBe('b/y')
   })
 
+  it("leaves the template's own fixed query out of the input, so a strict schema accepts the call", async () => {
+    const search = defineRequest<unknown, { q: string }>()({ method: 'GET', path: '/items/search?kind=fast' })
+    const route = implement(search, { input: z.strictObject({ q: z.string() }) }, input => ({ data: input }))
+    const api = createApi({ baseUrl: 'https://api.test', requests: { search }, fetch: fetchFrom(mount([route])) })
+    const { data, error } = await api.search({ q: 'x' })
+    expect(error).toBeNull()
+    expect(data).toEqual({ q: 'x' })
+  })
+
   it('sends a request to the route with more fixed query pairs when literals tie, in either order', async () => {
     const bulk = defineRequest<string, { items: string[] }>()({ method: 'POST', path: '/items/bulk' })
     const dryRun = defineRequest<string, { items: string[] }>()({ method: 'POST', path: '/items/bulk?dryRun=true' })

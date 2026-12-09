@@ -112,6 +112,11 @@ export function matchRoute(route: CompiledRoute, pathname: string, query: URLSea
   return params
 }
 
+/** The template's own fixed query pairs, which `matchRoute` requires of every request. */
+export function fixedQuery(route: CompiledRoute): URLSearchParams {
+  return parts.get(route)?.query ?? new URLSearchParams()
+}
+
 /** Method plus normalized template with param names erased, for the duplicate check. */
 export function routeKey(route: CompiledRoute): string {
   const compiled = parts.get(route)

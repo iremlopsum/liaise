@@ -8,7 +8,7 @@
 
 import type { Request as Definition } from './request.js'
 import type { StandardSchemaV1, InferOutput, ParamsOf } from './types.js'
-import { compileRoute, matchRoute, routeKey } from './utils/route-match.js'
+import { compileRoute, fixedQuery, matchRoute, routeKey } from './utils/route-match.js'
 import type { CompiledRoute } from './utils/route-match.js'
 import { readInput } from './utils/server-input.js'
 import { toResponse, ServerFault, INTERNAL } from './utils/server-output.js'
@@ -215,7 +215,7 @@ export function mount(routes: readonly Route[], options?: MountOptions): (reques
       }
 
       const { definition, input, errors, handler, compiled } = best.parts
-      const read = await readInput(definition, request, best.params, input)
+      const read = await readInput(definition, request, best.params, input, fixedQuery(compiled))
       if (!read.ok) {
         if ('error' in read) report(read.error, request, compiled)
         return read.response

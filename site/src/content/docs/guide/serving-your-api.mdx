@@ -30,6 +30,7 @@ The handler's second argument is `{ request, signal }`: the raw web `Request` an
 
 - **Path params fill from the path,** decoded. A path param wins over a body or query field of the same name.
 - **The rest comes from the query string on a `GET` or `DELETE`, and from the JSON body on any other method.** `bodyAs` on the definition swaps the two, the same as it does for the client ([Sending data](/guide/sending-data/)).
+- **A fixed query on the template stays out of the input.** For `/items/search?kind=fast` the schema gets the caller's fields without `kind`, so a strict schema doesn't need to list it.
 - **A repeated query key is an array.** Query values are strings, so a schema coerces them: `z.coerce.number()` reads `?limit=20` as `20`.
 - **An empty body is fine.** The input is then built from the path and the query alone.
 

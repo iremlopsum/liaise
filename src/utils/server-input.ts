@@ -25,12 +25,17 @@ const notJson = (message: string) => fail(400, { code: 'invalid', payload: { iss
 
 const isJson = (type: string | null) => /^application\/(?:[\w.+-]+\+)?json\s*(?:;|$)/i.test(type ?? '')
 
-// A repeated key becomes an array, a single one stays a string.
-function queryObject(params: URLSearchParams): Record<string, unknown> {
+// A repeated key becomes an array, a single one stays a string. The template's own pairs
+// ('/items/search?kind=fast') belong to the route, not the caller, so they are left out.
+function queryObject(params: URLSearchParams, fixed: URLSearchParams): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const key of new Set(params.keys())) {
     const values = params.getAll(key)
-    out[key] = values.length === 1 ? values[0] : values
+    for (const value of fixed.getAll(key)) {
+      const at = values.indexOf(value)
+      if (at !== -1) values.splice(at, 1)
+    }
+    if (values.length) out[key] = values.length === 1 ? values[0] : values
   }
   return out
 }
@@ -40,10 +45,11 @@ export async function readInput(
   request: globalThis.Request,
   pathParams: Record<string, string>,
   input: StandardSchemaV1 | undefined,
+  fixed = new URLSearchParams(),
 ): Promise<InputResult> {
   let fields: Record<string, unknown> = {}
   if (definition.shouldSerializeAsQuery) {
-    fields = queryObject(new URL(request.url).searchParams)
+    fields = queryObject(new URL(request.url).searchParams, fixed)
   } else {
     let text: string
     try {
