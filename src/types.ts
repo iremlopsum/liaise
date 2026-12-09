@@ -1221,6 +1221,7 @@ export type EndpointExtras = {
  * The error names a definition declares: `'conflict' | 'notFound'` for
  * `errors: { conflict: 409, notFound: 404 }`, `never` for a `defineRequest`
  * without `errors`, and `string` for a `new Request` (which doesn't track them).
- * Internal: `liaise/server`'s `implement()` reads it. Not exported from the barrel.
+ * Internal and not exported from the barrel. Nothing in src/ uses it: `implement()` takes
+ * the names from `Request<P, R, E>` directly, and only the type tests read this.
  */
 export type ErrorsOf<D> = D extends Request<any, any, infer E> ? E : never

@@ -145,8 +145,8 @@ const json = (status: number, body: string, headers?: Record<string, string>): R
  *
  * @example
  * ```ts
- * // Hono strips the mount prefix itself, so no basePath:
- * app.mount('/api', mount([getNoteRoute, saveNoteRoute], { onError: console.error }))
+ * // Hono strips the mount prefix itself, so no basePath (honoMount is `mount` from 'hono/mount'):
+ * app.all('/api/*', honoMount(mount([getNoteRoute, saveNoteRoute], { onError: console.error })))
  * // Bun or Deno get the full URL:
  * Bun.serve({ fetch: mount(routes, { basePath: '/api' }) })
  * Deno.serve(mount(routes, { basePath: '/api' }))
