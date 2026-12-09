@@ -88,10 +88,10 @@ describe('liaise/server over HTTP', () => {
   it('serves under basePath when the host passes full URLs', async () => {
     const base = await listen(mount(routes, { basePath: '/api' }))
     await roundTrip(`${base}/api`)
-    // Outside the base path, the handler answers 404 notFound.
+    // Outside the base path, the handler answers 404 noRoute.
     const outside = await fetch(`${base}/notes/n1`, { method: 'PUT' })
     expect(outside.status).toBe(404)
-    expect(await outside.text()).toBe('{"code":"notFound"}')
+    expect(await outside.text()).toBe('{"code":"noRoute"}')
   })
 
   const honoMounters: [string, (app: Hono, handler: Handler) => void][] = [
@@ -136,12 +136,12 @@ describe('liaise/server over HTTP', () => {
     // Inside the prefix, an unknown path is liaise's own 404.
     const inside = await fetch(`${base}/api/nope`, { method: 'PUT' })
     expect(inside.status).toBe(404)
-    expect(await inside.text()).toBe('{"code":"notFound"}')
+    expect(await inside.text()).toBe('{"code":"noRoute"}')
 
     // Outside the prefix, the 404 is Hono's.
     const outside = await fetch(`${base}/notes/n1`, { method: 'PUT' })
     expect(outside.status).toBe(404)
-    expect(await outside.text()).not.toBe('{"code":"notFound"}')
+    expect(await outside.text()).not.toBe('{"code":"noRoute"}')
   })
 
   it('answers 405 with Allow over the wire', async () => {

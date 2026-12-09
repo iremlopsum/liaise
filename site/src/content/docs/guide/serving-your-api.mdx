@@ -101,11 +101,13 @@ When a client hangs up, a handler that awaits `request.signal` may reject with a
 
 ## What mount answers by itself
 
-- **`404` `{"code":"notFound"}`** for a path no route matches.
+- **`404` `{"code":"noRoute"}`** for a path no route matches.
 - **`405` `{"code":"methodNotAllowed"}` with an `Allow` header** for a path that exists under other methods. `HEAD` and `OPTIONS` are a `405` as well, unless a route declares them.
 - **Two templates can match one path.** The one with more literal segments wins, so `/notes/new` beats `/notes/:id`. When those tie, the one with more fixed query pairs wins, so a request that carries `dryRun=true` reaches `/items/bulk?dryRun=true` rather than `/items/bulk`, whichever you register first. A tie that remains goes to the first route in the array: register `/files/:name.json` before `/files/:name`.
 - **A trailing slash is ignored,** so `/notes/n1/` matches `/notes/:id`.
 - **A fixed query on a template has to be present.** A route for `/notes?dryRun=false` matches only a request that carries `dryRun=false`.
+
+`mount`'s own answers use five codes: `invalid`, `unsupported`, `noRoute`, `methodNotAllowed` and `internal`. A definition that declares one of them, with the same status, can't tell `mount`'s answer from its handler's: both arrive as that `error.code`. For `invalid` and `unsupported` that is the point, since declaring them is how a client reads those refusals as `error.code`. For a handler's own "this doesn't exist", declare `notFound`, which `mount` never sends, or a name that says what is missing, such as `unknownNote`.
 
 `mount` throws a `TypeError` while you set it up, never while it serves, for a mistake in the configuration: two routes with the same method and template, a value that isn't a route from `implement` (a spread or hand-built object doesn't count), a route whose definition `implement` couldn't read, `routes` that isn't an array, or a `basePath` that isn't a string. Everything after that returns a `Response`, and the handler never rejects.
 

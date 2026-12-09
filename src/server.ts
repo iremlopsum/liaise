@@ -188,7 +188,7 @@ export function mount(routes: readonly Route[], options?: MountOptions): (reques
       const url = new URL(request.url)
       let pathname = url.pathname
       if (base) {
-        if (pathname !== base && !pathname.startsWith(`${base}/`)) return json(404, '{"code":"notFound"}')
+        if (pathname !== base && !pathname.startsWith(`${base}/`)) return json(404, '{"code":"noRoute"}')
         pathname = pathname.slice(base.length) || '/'
       }
       const method = request.method.toUpperCase()
@@ -211,7 +211,7 @@ export function mount(routes: readonly Route[], options?: MountOptions): (reques
       if (!best) {
         return allow.size
           ? json(405, '{"code":"methodNotAllowed"}', { allow: [...allow].sort().join(', ') })
-          : json(404, '{"code":"notFound"}')
+          : json(404, '{"code":"noRoute"}')
       }
 
       const { definition, input, errors, handler, compiled } = best.parts

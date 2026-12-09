@@ -70,12 +70,14 @@ A result that has both `data` and `error`, or neither, or isn't an object, answe
 | The handler's `status`, or `200` / `204` | the data, per `responseType` | The handler returned `{ data }`. |
 | The declared status | `{"code":"<name>","payload":…}` | The handler returned `{ error }` with a declared code. |
 | `400` | `{"code":"invalid","payload":{"issues":[{"message":"…","path":[…]}]}}` | The input schema refused the input, or the body wasn't parseable JSON or wasn't an object. `path` is absent for an issue at the root. |
-| `404` | `{"code":"notFound"}` | No route matches the path, or the path is outside `basePath`. |
+| `404` | `{"code":"noRoute"}` | No route matches the path, or the path is outside `basePath`. |
 | `405` | `{"code":"methodNotAllowed"}`, with an `Allow` header | A route matches the path under another method. `HEAD` and `OPTIONS` count as another method unless a route declares them. |
 | `415` | `{"code":"unsupported"}` | The body's `Content-Type` isn't JSON. An empty body is read as no fields. |
 | `500` | `{"code":"internal"}` | Any failure in your server code, with one `onError` call. The body never says why. |
 
 A client that declares `invalid: 400` or `unsupported: 415` on a definition gets that code in `error.code`. Without the declaration the same answer is an ordinary `'http'` error.
+
+`invalid`, `unsupported`, `noRoute`, `methodNotAllowed` and `internal` are `mount`'s own codes. A definition that declares one of them with the status in the table can't tell `mount`'s answer from its handler's: both arrive as that `error.code`. For `invalid` and `unsupported` that is the point, as the paragraph above says. `notFound` is not one of them, so it is free for a handler's own "this doesn't exist".
 
 ## How routes match
 

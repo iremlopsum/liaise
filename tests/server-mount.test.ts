@@ -39,10 +39,19 @@ describe('mount: matching', () => {
     expect(seen!.ctx.signal).toBe(request.signal)
   })
 
-  it('answers 404 notFound for a path no route has', async () => {
+  it('answers 404 noRoute for a path no route has', async () => {
     const res = await mount([getRoute])(at('/users/1'))
     expect(res.status).toBe(404)
-    expect(await res.text()).toBe('{"code":"notFound"}')
+    expect(await res.text()).toBe('{"code":"noRoute"}')
+  })
+
+  it("answers a route miss with a code a definition's own notFound can't be mistaken for", async () => {
+    const getItem = defineRequest<Note, { id: string }>()({ method: 'GET', path: '/items/:id', errors: { notFound: 404 } })
+    // The server never mounted getItem: an older build, or a wrong basePath.
+    const api = createApi({ baseUrl: 'https://api.test', requests: { getItem }, fetch: fetchFrom(mount([getRoute])) })
+    const { error } = await api.getItem({ id: 'i1' })
+    expect(error?.code).toBeUndefined()
+    expect(error).toMatchObject({ kind: 'http', status: 404, body: { code: 'noRoute' } })
   })
 
   it("answers 405 with Allow listing the path's methods when only the method differs", async () => {
@@ -73,7 +82,9 @@ describe('mount: matching', () => {
       const res = await handler(at('/api/notes/n1'))
       expect(res.status, basePath).toBe(200)
       expect(await res.json()).toEqual({ id: 'n1', body: 'by id' })
-      expect((await handler(at('/notes/n1'))).status, basePath).toBe(404)
+      const outside = await handler(at('/notes/n1'))
+      expect(outside.status, basePath).toBe(404)
+      expect(await outside.text(), basePath).toBe('{"code":"noRoute"}')
       expect((await handler(at('/apinotes/n1'))).status, basePath).toBe(404)
     }
   })
