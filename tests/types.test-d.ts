@@ -764,4 +764,10 @@ describe('declared error names', () => {
     void pollUntil(client.save, { id: '1' }, { every: 1_000, until: () => true })
     createPager(client.save, { id: '1' }, { next: () => null })
   })
+
+  it('still feeds paginate and withHeaders', () => {
+    const client = createApi({ baseUrl: '', requests: { save } })
+    paginate(client.save, { id: '1' }, { next: () => undefined })
+    expectTypeOf(withHeaders(client, { cookie: 'x' })).toEqualTypeOf<typeof client>()
+  })
 })

@@ -42,7 +42,17 @@ const shared = defineRequest<Saved, { id: string }>()({
   share: true,
 })
 
-const api = createApi({ baseUrl: 'https://api.test', requests: { saveNote, plain, download, readText, save503, shared } })
+const rawBytes = defineRequest<ArrayBuffer, { id: string }>()({ method: 'GET', path: '/bytes/:id', responseType: 'arrayBuffer', errors: { gone: 410 } })
+const form = defineRequest<FormData, { id: string }>()({ method: 'GET', path: '/forms/:id', responseType: 'formData', errors: { gone: 410 } })
+// The same three response types without `errors`: what a failed response's body was before, and still is.
+const plainBlob = defineRequest<Blob, { id: string }>()({ method: 'GET', path: '/plain-files/:id', responseType: 'blob' })
+const plainBytes = defineRequest<ArrayBuffer, { id: string }>()({ method: 'GET', path: '/plain-bytes/:id', responseType: 'arrayBuffer' })
+const plainForm = defineRequest<FormData, { id: string }>()({ method: 'GET', path: '/plain-forms/:id', responseType: 'formData' })
+
+const api = createApi({
+  baseUrl: 'https://api.test',
+  requests: { saveNote, plain, download, readText, save503, shared, rawBytes, form, plainBlob, plainBytes, plainForm },
+})
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -108,6 +118,30 @@ describe('declared errors', () => {
     fetchMock.mockResolvedValue(json(410, { code: 'gone', payload: { at: '2026-01-01' } }))
     const { error } = await api.download({ id: 'f1' })
     expect(error).toMatchObject({ kind: 'http', status: 410, code: 'gone', payload: { at: '2026-01-01' } })
+  })
+
+  it('recognizes a declared error on an arrayBuffer and a formData endpoint, with the parsed JSON as the body', async () => {
+    for (const call of [api.rawBytes, api.form]) {
+      fetchMock.mockResolvedValue(json(410, { code: 'gone', payload: { at: '2026-01-01' } }))
+      const { error } = await call({ id: 'x1' })
+      expect(error).toMatchObject({ kind: 'http', status: 410, code: 'gone', payload: { at: '2026-01-01' } })
+      expect(error!.body).toEqual({ code: 'gone', payload: { at: '2026-01-01' } })
+    }
+  })
+
+  it('leaves a failed response on an endpoint without errors as it was: a Blob, an ArrayBuffer, and null for formData', async () => {
+    fetchMock.mockImplementation(async () => json(410, { code: 'gone' }))
+    const blob = await api.plainBlob({ id: 'x1' })
+    expect(blob.error!.body).toBeInstanceOf(Blob)
+    const bytes = await api.plainBytes({ id: 'x1' })
+    expect(bytes.error!.body).toBeInstanceOf(ArrayBuffer)
+    // A JSON error body can't be read as form data, so there is no body to give.
+    const formData = await api.plainForm({ id: 'x1' })
+    expect(formData.error!.body).toBeNull()
+    for (const { error } of [blob, bytes, formData]) {
+      expect(error).toMatchObject({ kind: 'http', status: 410 })
+      expect(error!.code).toBeUndefined()
+    }
   })
 
   it('keeps a non-JSON error body as its text on a blob or text endpoint that declares errors', async () => {
