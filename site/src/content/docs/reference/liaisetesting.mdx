@@ -12,6 +12,7 @@ This page lists what `liaise/testing` exports, what `mockFetch` returns, and how
 | `successResult(data, init?)` | function | Builds a success `Result` for stubbing at the `Result` level. Its `response` is `jsonResponse(data, init)`. |
 | `errorResult(status, body?)` | function | Builds an error `Result` for stubbing at the `Result` level: `kind: 'http'`, the given HTTP status, and `body`, which defaults to `null`. A status a `Response` can't have a body with (204, 205, 304) gets a `response` with no body, and `error.body` still holds `body`. `errorResult(0)` builds a `'network'` error. |
 | `errorResult(options)` | function | Builds an error `Result` of any `kind`, in the shape liaise returns for it. See [errorResult for each kind](#errorresult-for-each-kind). |
+| `fetchFrom(handler)` | function | Builds a `fetch` that calls `handler`, a function from a web `Request` to a `Promise<Response>` such as `mount(routes)`, in the same process, with no port. See [Test the client against the server](#test-the-client-against-the-server). |
 | `ErrorResultOptions` | type | What `errorResult(options)` takes: one member per `kind`, so a field the kind can't have, such as a `status` on `'timeout'`, is a type error. |
 | `ErrorResultRequest` | type | `{ method?; url?; params?; name?; operationType? }`, the `request` option: what `error.request` holds. Left out, `method` is `'GET'`, `url` is `''`, `params` is `{}` and `name` is `''`. |
 | `RouteContext` | type | `{ params: Record<string, string>; request: Request }`, passed to a route function. `params` holds each `:token`, decoded. |
@@ -37,6 +38,17 @@ The `retry()` of a `Result` from `successResult` or `errorResult` resolves to th
 The default bodies are plain `Error`s with a `name`, not `DOMException`s, so they're the same in Node, browsers and React Native. Branch on `error.kind`, not on the body.
 
 To stub a GraphQL error, use `'http'` with the response's status, `statusText: 'GraphQL Error'`, the `errors` array as `body`, and any `partialData`.
+
+## Test the client against the server
+
+`fetchFrom(handler)` returns a `fetch` you pass as the client's `fetch` option. Each call builds a `Request` from the URL and init the client sends and gives it to `handler`, so a client and a `liaise/server` handler built from the same definitions run against each other with no port and no mock to keep in step:
+
+<Example name="serving-contract-test" />
+
+- **It resolves with the handler's `Response`.** A declared error arrives as `error.code` and `error.payload`, the same as over HTTP.
+- **A handler that rejects makes the fetch reject,** which the client reports as `kind: 'network'`, like a refused connection.
+- **A relative URL, from a relative `baseUrl`, is resolved against `http://localhost`,** so the handler sees an absolute `request.url`.
+- **A stream body is sent with `duplex: 'half'`,** which Node's `Request` requires.
 
 ## What mockFetch returns
 

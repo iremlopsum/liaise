@@ -85,6 +85,8 @@ const entries = {
 // liaise/server, task 6: mount() brings the matcher, readInput and toResponse into the entry
 // (measured: server entry 596 → 3006 B, core + server 15506 → 17585 B). Budgets set ~8% over:
 // server entry 650 → 3250, core + server 16750 → 19000. REST only and core entry are unchanged.
+// liaise/server, task 7: fetchFrom in liaise/testing (measured: core + testing 16354 → 16444 B). Under
+// its budget, so none raised; every other row is unchanged (REST only 7507 B, core entry 15102 B).
 const budgets = { 'REST only': 7700, 'GraphQL only': 5900, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 15800, 'core + middleware': 17100, 'core + testing': 16700, 'server entry': 3250, 'core + server': 19000 }
 
 let failed = false

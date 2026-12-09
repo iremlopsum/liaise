@@ -26,7 +26,7 @@ const server = await import('liaise/server')
 for (const [name, value] of Object.entries({
   createApi: core.createApi, defineRequest: core.defineRequest, createGraphQL: core.createGraphQL,
   retryMiddleware: middleware.retryMiddleware, logMiddleware: middleware.logMiddleware, cacheMiddleware: middleware.cacheMiddleware,
-  mockFetch: testing.mockFetch, jsonResponse: testing.jsonResponse,
+  mockFetch: testing.mockFetch, jsonResponse: testing.jsonResponse, fetchFrom: testing.fetchFrom,
   implement: server.implement, mount: server.mount,
 })) assert.equal(typeof value, 'function', `export ${name}`)
 

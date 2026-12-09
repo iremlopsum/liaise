@@ -14,7 +14,7 @@ import type {
 } from 'liaise'
 import { retryMiddleware, logMiddleware, cacheMiddleware, queueMiddleware } from 'liaise/middleware'
 import type { QueueOptions } from 'liaise/middleware'
-import { mockFetch, jsonResponse, successResult, errorResult } from 'liaise/testing'
+import { mockFetch, jsonResponse, successResult, errorResult, fetchFrom } from 'liaise/testing'
 import { implement, mount } from 'liaise/server'
 import type { HandlerContext, HandlerResult, MountOptions, Route } from 'liaise/server'
 
@@ -133,6 +133,8 @@ async function main() {
   // mount: implemented routes as one fetch handler
   const mountOptions: MountOptions = { basePath: '/api', onError: (error, { request, route }) => console.log(error, request.url, route.method, route.path) }
   const serve: (request: globalThis.Request) => Promise<Response> = mount([saveRoute], mountOptions)
+  // fetchFrom: the mounted handler as a fetch for the client
+  console.log(createApi({ baseUrl: 'https://api.test', requests: {}, fetch: fetchFrom(serve) }))
   console.log(serve)
   const ac: Partial<ApiConfig<Record<string, never>>> = { baseUrl: '/' }
   const fo: FetchOptions = { keepalive: true }
