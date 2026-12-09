@@ -29,6 +29,25 @@ function specifiers(code: string): string[] {
 // Block and line comments out, so a JSDoc that mentions `Deno.` or an import example is ignored.
 const stripComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 
+// Modules that only a subpath entry uses: the core importing one pulls server code into every client
+// as surely as importing the entry. Named, not derived: a core import would make one shared, and drop
+// it from any list read off the import graph.
+const subpathOnly = new Map([
+  ['src/utils/route-match.ts', 'liaise/server'],
+  ['src/utils/server-input.ts', 'liaise/server'],
+  ['src/utils/server-output.ts', 'liaise/server'],
+])
+
+// Every file a file reaches through relative imports, itself included.
+function reachable(file: string, seen = new Set<string>()): Set<string> {
+  if (seen.has(file)) return seen
+  seen.add(file)
+  for (const spec of specifiers(stripComments(read(file)))) {
+    if (spec.startsWith('.')) reachable(relative(ROOT, resolve(ROOT, dirname(file), spec.replace(/\.js$/, '.ts'))), seen)
+  }
+  return seen
+}
+
 function srcFiles(dir = 'src'): string[] {
   return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap(d =>
     d.isDirectory() ? srcFiles(join(dir, d.name)) : d.name.endsWith('.ts') ? [join(dir, d.name)] : [])
@@ -40,8 +59,9 @@ describe('entry points', () => {
     for (const e of entries) expect(existsSync(join(ROOT, e.src)), `${e.name} → ${e.src}`).toBe(true)
   })
 
-  it('E-1: nothing reachable from src/index.ts imports a subpath', () => {
+  it('E-1: nothing reachable from src/index.ts imports a subpath, or a module only a subpath uses', () => {
     const forbidden = new Map(subpaths.map(e => [e.src, e.name]))
+    for (const [file, entry] of subpathOnly) forbidden.set(file, `${file}, which only ${entry} uses`)
     const selfNames = new Set(entries.map(e => e.name))
     const seen = new Set<string>()
     const walk = (file: string, chain: string[]) => {
@@ -60,6 +80,12 @@ describe('entry points', () => {
     }
     walk('src/index.ts', ['src/index.ts'])
     expect(seen.size).toBeGreaterThan(10)
+  })
+
+  it.each([...subpathOnly])('E-1: %s is still one that %s uses', (file, entry) => {
+    const src = entries.find(e => e.name === entry)?.src
+    expect(src, `${entry} is not in package.json's exports`).toBeDefined()
+    expect(reachable(src!).has(file)).toBe(true)
   })
 
   describe('E-4: every entry gets the same checks', () => {

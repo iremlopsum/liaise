@@ -22,10 +22,12 @@ assert.deepEqual(
 const core = await import('liaise')
 const middleware = await import('liaise/middleware')
 const testing = await import('liaise/testing')
+const server = await import('liaise/server')
 for (const [name, value] of Object.entries({
   createApi: core.createApi, defineRequest: core.defineRequest, createGraphQL: core.createGraphQL,
   retryMiddleware: middleware.retryMiddleware, logMiddleware: middleware.logMiddleware, cacheMiddleware: middleware.cacheMiddleware,
-  mockFetch: testing.mockFetch, jsonResponse: testing.jsonResponse,
+  mockFetch: testing.mockFetch, jsonResponse: testing.jsonResponse, fetchFrom: testing.fetchFrom,
+  implement: server.implement, mount: server.mount,
 })) assert.equal(typeof value, 'function', `export ${name}`)
 
 const mock = testing.mockFetch({ 'GET /users/:id': testing.jsonResponse({ id: '1', name: 'Ada' }) })
@@ -39,4 +41,4 @@ try {
 } finally {
   mock.restore()
 }
-console.log(`smoke: liaise@${expected} installs, imports all three entry points and makes a call`)
+console.log(`smoke: liaise@${expected} installs, imports all four entry points and makes a call`)

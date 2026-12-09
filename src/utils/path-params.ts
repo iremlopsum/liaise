@@ -17,6 +17,14 @@
 // =============================================================================
 
 /**
+ * The `:name` token grammar: a name of `[a-zA-Z0-9_]+` that starts a path segment
+ * (the start of the path, or right after a `/`). `buildUrl` fills it, and the
+ * server's route matcher reads the same templates with it. Global, so a caller
+ * that uses `exec` must reset `lastIndex` first; `replace` does that itself.
+ */
+export const PATH_TOKEN = /(^|\/):([a-zA-Z0-9_]+)/g
+
+/**
  * Result of building a URL from a base, path template, and params.
  *
  * @property url - The fully constructed URL (base + resolved path + optional query string)
@@ -342,7 +350,7 @@ export function buildUrl(baseUrl: string, path: string, params: Record<string, u
   // -------------------------------------------------------------------------
   const consumed = new Set<string>()
   const unusable: string[] = []
-  resolvedPath = resolvedPath.replace(/(^|\/):([a-zA-Z0-9_]+)/g, (token: string, start: string, name: string) => {
+  resolvedPath = resolvedPath.replace(PATH_TOKEN, (token: string, start: string, name: string) => {
     if (!lookup.has(name)) return token
     consumed.add(name)
     const value = lookup.get(name)

@@ -323,6 +323,11 @@ type SchemaConflictGuard<TSchema, TResponse> =
  *
  * `TExtra` is for params the path does not name — query or body fields.
  *
+ * The names in `errors` ride on the returned type (`TErrors`, the union of its
+ * keys, `never` when there are none), so `implement()` in `liaise/server` can limit
+ * a handler to them. `Request<P, R>` still accepts it: that type's third
+ * parameter defaults to `string`.
+ *
  * Returns an ordinary `Request`, so `createApi` needs no knowledge of this
  * function: its `ExtractParams`/`ExtractResponse` already match structurally.
  * `new Request(...)` remains and is not deprecated; this is a second way to
@@ -343,12 +348,13 @@ type SchemaConflictGuard<TSchema, TResponse> =
  */
 export function defineRequest<TResponse = unknown, TExtra extends object = {}>() {
   return <TPath extends string, TRT extends ResponseType | undefined,
-          TSchema extends StandardSchemaV1<any> | undefined = undefined>(
-    config: Omit<RequestConfig<Id<PathParams<TPath> & TExtra>>, 'schema'> & { path: TPath; responseType?: TRT; schema?: TSchema }
+          TSchema extends StandardSchemaV1<any> | undefined = undefined,
+          TErrors extends Readonly<Record<string, number>> = {}>(
+    config: Omit<RequestConfig<Id<PathParams<TPath> & TExtra>>, 'schema'> & { path: TPath; responseType?: TRT; schema?: TSchema; errors?: TErrors }
       & EmptyBodyGuard<TRT, TResponse>
       & SchemaConflictGuard<TSchema, TResponse>
       & FragmentGuard<TPath>
       & QueryTokenGuard<TPath>
-  ): Request<Id<PathParams<TPath> & TExtra>, unknown extends SchemaOut<TSchema> ? TResponse : SchemaOut<TSchema>> =>
-    new Request<Id<PathParams<TPath> & TExtra>, unknown extends SchemaOut<TSchema> ? TResponse : SchemaOut<TSchema>>(config)
+  ): Request<Id<PathParams<TPath> & TExtra>, unknown extends SchemaOut<TSchema> ? TResponse : SchemaOut<TSchema>, Extract<keyof TErrors, string>> =>
+    new Request<Id<PathParams<TPath> & TExtra>, unknown extends SchemaOut<TSchema> ? TResponse : SchemaOut<TSchema>, Extract<keyof TErrors, string>>(config)
 }

@@ -144,10 +144,10 @@ export function createRunner({ scope, send, print, passThrough, onLiaiseRequest 
  * Prepares an example's compiled JavaScript to run as run `id`. The module's `console` becomes
  * the run's (prepended on line 1, so line numbers stay true), and `from 'liaise'` points at
  * `shimUrl`, a module made by liaiseShim() that adds the run's gate to every client.
- * `liaise/middleware` and `liaise/testing` go straight to the build at `lib` (a URL ending in '/').
+ * `liaise/middleware`, `liaise/testing` and `liaise/server` go straight to the build at `lib` (a URL ending in '/').
  */
 export function instrument(js: string, id: number, shimUrl: string, lib: string): string {
-  const files: Record<string, string> = { '/middleware': 'built-in-middleware.js', '/testing': 'testing.js' }
+  const files: Record<string, string> = { '/middleware': 'built-in-middleware.js', '/testing': 'testing.js', '/server': 'server.js' }
   const body = js.replace(/from\s+(['"])liaise(\/[a-z]+)?\1/g, (_, _q, sub?: string) =>
     `from '${sub ? `${lib}${files[sub] ?? 'index.js'}` : shimUrl}'`)
   return `const console = globalThis[Symbol.for('liaise.playground.run')](${id}).console;${body}`

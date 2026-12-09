@@ -1,0 +1,184 @@
+---
+title: "Serving your API"
+description: "Answer your client's calls from the same definitions with liaise/server: implement binds a definition to a schema and a handler, and mount turns the routes into one fetch handler."
+order: 12.5
+---
+This page shows how to serve an API from the definitions your client already uses, with `liaise/server`. Read it when your server is TypeScript and you want the client and the server to agree on a path, a param or an error without a second description of the API.
+
+`implement` binds a definition to the schema that checks what comes in and the handler that answers it. `mount` turns your routes into one function from a web `Request` to a `Response`, which any host that serves `fetch` handlers can run. It uses web-standard `Request` and `Response` only, and a client never imports it.
+
+<Example name="serving-implement" />
+
+`implement(getNote, …)` is checked against the definition. The schema has to describe the definition's params, and the handler may return only a `Note` or the declared `unknownNote`. The handler gets the schema's output, so `id` is a `string` there. `mount([getNoteRoute])` gives back `handler`, and the two calls at the bottom show what it answers: a `200` with the note, and a `404` with `{"code":"unknownNote"}`, the body a client reads as `error.code`.
+
+The schema is any Standard Schema validator, the same kind `schema` takes on a response: Zod, Valibot or ArkType. liaise ships none.
+
+## What implement checks
+
+The compiler holds your server to the definition:
+
+- **`input` has to match the definition's params, as [`ParamsOf`](/guide/a-contract-for-both-ends/) reads the schema.** A named field the client can send and the schema lacks is a type error, optional fields included, because the server would drop it. So is a field the schema requires and the client may leave out, or one typed differently on the two ends. A params type with an index signature, such as `Record<string, string>`, isn't checked field by field. An optional schema field the definition doesn't have compiles, except when the params are `Record<string, never>`. The client can't send it, so the handler gets the field's default, or `undefined`. A field typed exactly `string | number` in the definition, the type a path param gets when the definition doesn't name it, takes a schema field typed `string`, `number` or `string | number`.
+- **`errors` is optional and keyed by the definition's declared names.** A name the definition doesn't declare is a type error.
+- **The handler returns the response type or a declared code.** `{ error: { code: 'unknownNote' } }` compiles. `{ error: { code: 'gone' } }` doesn't.
+- **A definition whose params are `FormData`, a `Blob`, an array or another body liaise can't read as an object can't be implemented yet.** It is a compile error when the params type is made only of those. A union with a plain object, such as `FormData | { a: string }`, compiles. At runtime a body whose `Content-Type` isn't JSON is a `415`, and a JSON array is a `400`.
+
+The handler's second argument is `{ request, signal }`: the raw web `Request` and its `signal`. Read a header or a cookie from `request`, and pass `signal` on to whatever the handler awaits, so work stops when the client hangs up. When the request has a body and the input comes from it, liaise has already read it, so `request.bodyUsed` is `true` and reading the body again fails. Use the input instead.
+
+## How the input is read
+
+`mount` builds one object from the request and parses it with the schema:
+
+- **Path params fill from the path,** decoded. A path param wins over a body or query field of the same name.
+- **The rest comes from the query string on a `GET` or `DELETE`, and from the JSON body on any other method.** `bodyAs` on the definition swaps the two, the same as it does for the client ([Sending data](/guide/sending-data/)).
+- **A fixed query on the template stays out of the input.** For `/items/search?kind=fast` the schema gets the caller's fields without `kind`, so a strict schema doesn't need to list it.
+- **Query values are strings,** so a schema coerces them: `z.coerce.number()` reads `?limit=20` as `20`. A list or a flag needs more, as [Lists and flags in the query](#lists-and-flags-in-the-query) shows.
+- **An empty body is fine where the input comes from the body.** The input is then the path params alone: the query isn't read there, with a body or without one.
+
+A request that can't become input is refused before your handler runs:
+
+| Request | Answer |
+| ------- | ------ |
+| A body whose `Content-Type` isn't JSON | `415` `{"code":"unsupported"}` |
+| A body that isn't parseable JSON, or isn't an object | `400` `{"code":"invalid", …}` |
+| Input the schema refuses | `400` `{"code":"invalid","payload":{"issues":[…]}}` |
+
+Each entry in `issues` is `{ message, path? }`, and `path` is absent or empty for an issue at the root. Declare `invalid: 400` on the definition and the client gets `error.code === 'invalid'` with the issues at `error.payload.issues`. Without it, the same answer is an ordinary `'http'` error with status 400 and the JSON in `error.body`.
+
+### Lists and flags in the query
+
+A query key sent two or more times arrives as an array, a key sent once as a string, and a key that isn't there as `undefined`. A client that sends `tag: ['a']` or `tag: []` therefore reaches the schema with `'a'` or with nothing, and `z.array(z.string())` answers both with a `400`. This schema takes all three:
+
+<Example name="serving-query-lists" />
+
+`ParamsOf` gives the client `{ tag: string[]; archived?: boolean }`, and the handler gets `tag` as an array every time. Don't use `z.coerce.boolean()` for a flag in the query: it reads `?archived=false` as `true`, because it converts any string that isn't empty to `true`. `flag` reads `'true'` and `'false'` and refuses anything else.
+
+## What a handler returns
+
+A handler returns one of two shapes, or a promise of one:
+
+- **`{ data, status?, headers? }`.** `data` is the definition's response type. `status` is a 2xx and defaults to `200`. `204` and `205` can't carry a body, so with any `responseType` other than `'none'` they answer `500`. For a `responseType: 'none'` definition there is no body, and the status defaults to `204`, or is the 2xx you return.
+- **`{ error: { code, payload? }, headers? }`.** `code` is one of the definition's declared names, and the response has that name's status and the body `{ "code": …, "payload": … }`.
+
+`headers` are added to the response. A `content-type` you set wins over the default, on an error response too.
+
+How `data` is sent depends on the definition's `responseType`:
+
+| `responseType` | Sent as | `data` must be |
+| -------------- | ------- | -------------- |
+| `'json'` (the default) | JSON, `application/json` | anything `JSON.stringify` accepts |
+| `'text'` | `text/plain; charset=utf-8` | a `string` |
+| `'blob'` | the blob's own type, or `application/octet-stream` | a `Blob` |
+| `'arrayBuffer'` | `application/octet-stream` | an `ArrayBuffer` or a view of one |
+| `'formData'` | multipart | a `FormData` |
+| `'none'` | no body | |
+
+Data of the wrong type for the `responseType` is a bug in the handler, and the answer is a `500` (below).
+
+The schemas apply on the way out too. A declared error's payload goes through the schema you give it in `errors`, and transforms apply, in the same way the handler receives its input as the input schema's output:
+
+{/* untyped: a fragment of the getNote route above */}
+```ts
+implement(getNote, {
+  input: z.object({ id: z.string() }),
+  errors: { unknownNote: z.object({ id: z.string() }) },
+}, ({ id }) => ({ error: { code: 'unknownNote', payload: { id } } }))
+```
+
+## When the server fails
+
+A failure in your code never reaches the client with its cause. It is a `500` with `{"code":"internal"}`, and one call to `onError`:
+
+{/* untyped: routes and report stand for your own code */}
+```ts
+const handler = mount(routes, {
+  onError: (error, { request, route }) => report(error, `${route.method} ${route.path}`),
+})
+```
+
+`routes` and `report` stand for your own code. `onError` is called exactly once for each of these:
+
+- a handler that throws or rejects
+- a handler that returns something other than `{ data }` or `{ error }`, or a `status` outside 2xx
+- an `error.code` the definition doesn't declare
+- an `error.payload` that fails its schema
+- data of the wrong type for the `responseType`
+- an input schema that throws
+
+`route.method` is uppercase, and `route.path` is the route's template with a leading slash and no trailing one, such as `/notes/:id`, never the URL that was asked for. An `onError` that throws is ignored, so it can't change the answer. **With no `onError`, nothing is logged**, so pass one.
+
+When a client hangs up, a handler that awaits `request.signal` may reject with an `AbortError`, and that reaches `onError` too. Filter on `request.signal.aborted` if you don't want to see those.
+
+## What mount answers by itself
+
+- **`404` `{"code":"noRoute"}`** for a path no route matches.
+- **`405` `{"code":"methodNotAllowed"}` with an `Allow` header** for a path that exists under other methods. `HEAD` and `OPTIONS` are a `405` as well, unless a route declares them.
+- **Two templates can match one path.** The one with more literal segments wins, so `/notes/new` beats `/notes/:id`. When those tie, the one with more fixed query pairs wins, so a request that carries `dryRun=true` reaches `/items/bulk?dryRun=true` rather than `/items/bulk`, whichever you register first. A tie that remains goes to the first route in the array: register `/files/:name.json` before `/files/:name`.
+- **A trailing slash is ignored,** so `/notes/n1/` matches `/notes/:id`.
+- **A fixed query on a template has to be present.** A route for `/notes?dryRun=false` matches only a request that carries `dryRun=false`.
+
+`mount`'s own answers use five codes: `invalid`, `unsupported`, `noRoute`, `methodNotAllowed` and `internal`. A definition that declares one of them, with the same status, can't tell `mount`'s answer from its handler's: both arrive as that `error.code`. For `invalid` and `unsupported` that is the point, since declaring them is how a client reads those refusals as `error.code`. For a handler's own "this doesn't exist", declare `notFound`, which `mount` never sends, or a name that says what is missing, such as `unknownNote`.
+
+`mount` throws a `TypeError` while you set it up, never while it serves, for a mistake in the configuration: two routes with the same method and template (a fixed query's pairs in any order count as the same template), a value that isn't a route from `implement` (a spread or hand-built object doesn't count), a route whose definition `implement` couldn't read, `routes` that isn't an array, or a `basePath` that isn't a string. Everything after that returns a `Response`, and the handler never rejects.
+
+The [liaise/server reference](/reference/liaise-server/) lists every option and every status.
+
+## Run it on a host
+
+The handler is a function from a `Request` to a `Promise<Response>`. How it meets a request depends on whether the host strips the prefix you mount it under.
+
+**Hono** strips the prefix when it mounts a handler, so you don't set `basePath`. Hono 5 mounts a handler with `mount` from `hono/mount`:
+
+{/* untyped: needs Hono, which liaise doesn't depend on */}
+```ts
+import { Hono } from 'hono'
+import { mount as honoMount } from 'hono/mount'
+import { mount } from 'liaise/server'
+
+const app = new Hono()
+app.all('/api/*', honoMount(mount(routes, { onError: report })))
+```
+
+On Hono 4, `app.mount('/api', mount(routes))` does the same, and older Hono 4 releases have only that.
+
+**Bun, Deno and Cloudflare Workers** hand over the full URL. Pass the prefix as `basePath`, and a request outside it is a `404`:
+
+{/* untyped: host code for Bun, Deno and Workers, none of which this site's types include */}
+```ts
+const handler = mount(routes, { basePath: '/api' })
+
+Bun.serve({ fetch: handler })
+Deno.serve(handler)
+export default { fetch: handler } // a Cloudflare Worker
+```
+
+**Node** has no adapter in liaise. Serve the handler through `@hono/node-server`, which turns a Node request into a web `Request`:
+
+{/* untyped: needs @hono/node-server, which liaise doesn't depend on */}
+```ts
+import { serve } from '@hono/node-server'
+
+serve({ fetch: mount(routes, { basePath: '/api' }), port: 3000 })
+```
+
+liaise's own tests run both of those Hono forms over real HTTP, each with a Hono middleware in front and `@hono/node-server` as the server, on a Hono 4 release that has both. They don't run Hono 5. They also run `basePath` on a Node server that passes full URLs, through a small bridge written in the tests, so the Node snippet joins two tested pieces but isn't run as written. Bun, Deno and Workers aren't run at all; those snippets follow each host's documentation.
+
+## Test the client against the server
+
+`fetchFrom(handler)` from `liaise/testing` is a `fetch` that calls a handler in the same process. Pass it as the client's `fetch`, and a client and a server built from the same definitions run against each other with no port and no mock to keep in step:
+
+<Example name="serving-contract-test" />
+
+A change to the definition that one end didn't follow fails here, as a type error or as a failed call. The details of `fetchFrom` are on the [liaise/testing](/reference/liaisetesting/#test-the-client-against-the-server) page. Two differences from a real `fetch` matter in a test. The promise doesn't reject on abort unless the handler reacts to `request.signal`, and a handler that rejects makes the call a `'network'` error.
+
+The [playground](/playground/) runs both ends in the browser the same way.
+
+## What liaise/server is not
+
+It decides one thing: given a method and a path, which handler answers, and how its input and output are checked. Everything around that stays with your host:
+
+- **Routing beyond method and path.** A route is one method and one path template. There are no nested routers or route groups.
+- **Middleware.** Your host's middleware runs in front of `mount`: authentication, logging, rate limits and body-size limits belong there.
+- **Sessions and cookies.** Your host owns them. A handler can read what it needs from `ctx.request`.
+- **CORS.** Answer preflight requests and add the headers in the host. `OPTIONS` is a `405` here.
+
+**Next:** [Testing your code](/guide/testing-your-code/) shows how to test code that calls liaise, against a stub `fetch`.

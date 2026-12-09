@@ -18,6 +18,10 @@
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
     }
   },
   "files": [
@@ -72,10 +76,12 @@
     "http-client"
   ],
   "devDependencies": {
+    "@hono/node-server": "2.1.11",
     "@tanstack/query-core": "5.104.1",
     "@types/node": "^22.19.18",
     "@types/react": "^19.3.0",
     "esbuild": "0.27.4",
+    "hono": "4.13.24",
     "typescript": "~5.8.0",
     "vitest": "^3.2.0",
     "zod": "4.6.7"

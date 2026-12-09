@@ -120,6 +120,11 @@ describe('instrument and liaiseShim', () => {
     expect(out).toContain(`from 'blob:shim'`)
     expect(out).toContain(`from '${lib}built-in-middleware.js'`)
   })
+  it('points liaise/server and liaise/testing straight at the build', () => {
+    const out = instrument(`import { mount } from "liaise/server";\nimport { fetchFrom } from 'liaise/testing';\n`, 7, 'blob:shim', lib)
+    expect(out).toContain(`from '${lib}server.js'`)
+    expect(out).toContain(`from '${lib}testing.js'`)
+  })
   it('re-exports liaise with gated clients', () => {
     const shim = liaiseShim(7, lib)
     expect(shim).toContain(`export * from "${lib}index.js"`)
@@ -167,6 +172,22 @@ console.log(data.name, seen)
     // Client, request and call middleware all run; the gate sits between client and request.
     expect(printed).toEqual(['log: Ada Lovelace client: undefined,request: undefined,call: undefined'])
     expect(runner.running).toBe(false)
+  })
+
+  it('runs a mounted handler and a client with fetchFrom, from the build the site serves', async () => {
+    const { printed, sent, end } = await start(`import { createApi, defineRequest } from 'liaise'
+import { implement, mount } from 'liaise/server'
+import { fetchFrom } from 'liaise/testing'
+const getNote = defineRequest()({ method: 'GET', path: '/notes/:id', errors: { gone: 410 } })
+const handler = mount([implement(getNote, {}, ({ id }) => id === '1' ? { data: { id } } : { error: { code: 'gone' } })])
+const api = createApi({ baseUrl: 'https://api.example.com', requests: { getNote }, fetch: fetchFrom(handler) })
+const ok = await api.getNote({ id: '1' })
+const gone = await api.getNote({ id: '2' })
+console.log(ok.data.id, gone.error.code)
+`, 1)
+    expect(await end).toEqual({ ended: 'done' })
+    expect(printed).toEqual(['log: 1 gone'])
+    expect(sent).toEqual([])
   })
 
   it('after stop, a call through the gated client sends nothing', async () => {

@@ -18,13 +18,35 @@
 // =============================================================================
 
 import { createSuccessResult, createErrorResult, createNetworkErrorResult, ApiError } from './result.js'
-import type { Result, SuccessResult, ErrorResult, OperationType } from './types.js'
+import type { Result, SuccessResult, ErrorResult, OperationType, FetchFunction } from './types.js'
 
 /** A JSON response with the right content-type, for use as a route value. */
 export function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers)
   if (!headers.has('content-type')) headers.set('content-type', 'application/json')
   return new Response(body === null ? '' : JSON.stringify(body), { ...init, headers })
+}
+
+/**
+ * A `fetch` that calls a handler in-process, so a client and the server built from the
+ * same definitions can be tested together with no port. Pass it as the client's `fetch`.
+ * A handler that rejects makes the fetch reject, which the client reports as a network error.
+ *
+ * ```ts
+ * const api = createApi({ baseUrl: 'https://api.test', requests, fetch: fetchFrom(mount(routes)) })
+ * ```
+ */
+export function fetchFrom(handler: (request: globalThis.Request) => Promise<Response>): FetchFunction {
+  return async (url, init) => {
+    // A relative baseUrl gives a relative URL, which the Request constructor refuses.
+    const absolute = /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : new URL(url, 'http://localhost').href
+    const sent: RequestInit = { ...init }
+    // Node's Request refuses a stream body without duplex.
+    if (typeof ReadableStream !== 'undefined' && sent.body instanceof ReadableStream) {
+      ;(sent as RequestInit & { duplex: 'half' }).duplex = 'half'
+    }
+    return handler(new Request(absolute, sent))
+  }
 }
 
 export interface RouteContext {

@@ -8,6 +8,7 @@ export default defineConfig({
       { find: /^liaise$/, replacement: src('index.ts') },
       { find: /^liaise\/middleware$/, replacement: src('built-in-middleware.ts') },
       { find: /^liaise\/testing$/, replacement: src('testing.ts') },
+      { find: /^liaise\/server$/, replacement: src('server.ts') },
     ],
   },
   test: { environment: 'node', include: ['tests/**/*.test.ts'], testTimeout: 30_000 },

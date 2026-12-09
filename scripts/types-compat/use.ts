@@ -14,7 +14,9 @@ import type {
 } from 'liaise'
 import { retryMiddleware, logMiddleware, cacheMiddleware, queueMiddleware } from 'liaise/middleware'
 import type { QueueOptions } from 'liaise/middleware'
-import { mockFetch, jsonResponse, successResult, errorResult } from 'liaise/testing'
+import { mockFetch, jsonResponse, successResult, errorResult, fetchFrom } from 'liaise/testing'
+import { implement, mount } from 'liaise/server'
+import type { HandlerContext, HandlerResult, MountOptions, Route } from 'liaise/server'
 
 type User = { id: string; name: string }
 const queueBy: QueueOptions = { key: ctx => ctx.requestName }
@@ -101,10 +103,60 @@ async function main() {
   const t: Result<User> = errorResult({ kind: 'timeout', request: { name: 'getUser' } })
   console.log(s, f, t)
 
+  // a definition that declares errors is still a Request<P, R>
+  const withErrors = defineRequest<User, { id: string }>()({ method: 'PUT', path: '/users/:id', errors: { conflict: 409, notFound: 404 } })
+  const asRequest: Request<{ id: string }, User> = withErrors
+  console.log(asRequest, createApi({ baseUrl: '/', requests: { withErrors } }))
+
   const cfg: RequestConfig = { method: 'GET', path: '/x', errors: { conflict: 409 } }
   const declared: string | undefined = f.error?.code
   const declaredPayload: unknown = f.error?.payload
   console.log(declared, declaredPayload)
+  // liaise/server: a handler's context and what it may return
+  const hctx: HandlerContext = { request: new globalThis.Request('https://api.example.com/'), signal: new AbortController().signal }
+  const hres: HandlerResult<User, 'conflict'> = { data: { id: '1', name: 'Ada' }, status: 201 }
+  const hfail: HandlerResult<User, 'conflict'> = { error: { code: 'conflict', payload: { reason: 'taken' } } }
+  // @ts-expect-error — 'gone' is not a declared code
+  const hbad: HandlerResult<User, 'conflict'> = { error: { code: 'gone' } }
+  console.log(hctx, hres, hfail, hbad)
+  // implement: the input schema and the handler are checked against the definition
+  type SaveUser = { id: string; name: string }
+  const saveUser = defineRequest<User, SaveUser>()({ method: 'PUT', path: '/users/:id', errors: { conflict: 409 } })
+  const schemaOf = <T>(): StandardSchemaV1<T> => ({ '~standard': { version: 1, vendor: 'use', validate: value => ({ value: value as T }) } })
+  const saveRoute: Route = implement(saveUser, { input: schemaOf<SaveUser>() }, async (input, c) =>
+    c.signal.aborted ? { error: { code: 'conflict' } } : { data: { id: input.id, name: input.name } })
+  // @ts-expect-error — the schema has no `name`
+  implement(saveUser, { input: schemaOf<{ id: string }>() }, () => ({ data: { id: '1', name: 'Ada' } }))
+  const tagUser = defineRequest<User, { name: string; tag?: string }>()({ method: 'PUT', path: '/users/:id' })
+  // @ts-expect-error — the schema has no optional `tag`, so the server would drop it
+  implement(tagUser, { input: schemaOf<{ id: string; name: string }>() }, () => ({ data: { id: '1', name: 'Ada' } }))
+  // @ts-expect-error — tagUser declares no errors, so there is no payload to describe
+  implement(tagUser, { errors: { conflict: schemaOf<{ id: string }>() } }, () => ({ data: { id: '1', name: 'Ada' } }))
+  // @ts-expect-error — `gone` is not a declared code
+  implement(saveUser, {}, () => ({ error: { code: 'gone' } }))
+  console.log(saveRoute.method, saveRoute.path)
+  // A declared code needs no `as const` in any handler form the docs show
+  const getUser = defineRequest<User, { id: string }>()({ method: 'GET', path: '/users/:id', errors: { unknownUser: 404 } })
+  const users = new Map<string, User>()
+  const byId = schemaOf<{ id: string }>()
+  implement(getUser, { input: byId }, ({ id }) => {
+    const found = users.get(id)
+    return found ? { data: found } : { error: { code: 'unknownUser' } }
+  })
+  implement(getUser, { input: byId }, ({ id }) => {
+    const found = users.get(id)
+    if (found === undefined) return { error: { code: 'unknownUser', payload: { id } } }
+    return { data: found }
+  })
+  implement(getUser, { input: byId }, ({ id }) => ({ error: { code: 'unknownUser', payload: { id } } }))
+  implement(saveUser, { input: schemaOf<SaveUser>() }, input =>
+    input.name === 'stale' ? { error: { code: 'conflict', payload: { id: input.id } } } : { data: input })
+  // mount: implemented routes as one fetch handler
+  const mountOptions: MountOptions = { basePath: '/api', onError: (error, { request, route }) => console.log(error, request.url, route.method, route.path) }
+  const serve: (request: globalThis.Request) => Promise<Response> = mount([saveRoute], mountOptions)
+  // fetchFrom: the mounted handler as a fetch for the client
+  console.log(createApi({ baseUrl: 'https://api.test', requests: {}, fetch: fetchFrom(serve) }))
+  console.log(serve)
   const ac: Partial<ApiConfig<Record<string, never>>> = { baseUrl: '/' }
   const fo: FetchOptions = { keepalive: true }
   const po: PaginateOptions<{ cursor?: string }, Page> = { next: () => null }

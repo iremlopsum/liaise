@@ -14,6 +14,8 @@ const entries = {
   'core entry': `export * from './dist/index.js'`,
   'core + middleware': `export * from './dist/index.js'; export * from './dist/built-in-middleware.js'`,
   'core + testing': `export * from './dist/index.js'; export * from './dist/testing.js'`,
+  'server entry': `export * from './dist/server.js'`,
+  'core + server': `export * from './dist/index.js'; export * from './dist/server.js'`,
 }
 
 // Gzip budgets in bytes, about 5-10% above the measured value. Raising one is a
@@ -66,7 +68,30 @@ const entries = {
 // GraphQL only 5560 → 5591 B, core + polling 9949 → 10131 B, core + pager 10251 → 10425 B, core
 // entry 14849 → 15094 B, core + middleware 16697 → 16943 B, core + testing 16069 → 16349 B).
 // ParamsOf is types only. Raised: core entry 14900 → 15800.
-const budgets = { 'REST only': 7700, 'GraphQL only': 5900, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 15800, 'core + middleware': 17100, 'core + testing': 16700 }
+// liaise/server, task 1 (the token grammar hoisted to PATH_TOKEN in path-params.ts, shared
+// with the server's route matcher): the named constant costs a few bytes in every client (measured:
+// REST only 7498 → 7507 B, core + polling 10131 → 10140 B, core + pager 10425 → 10434 B, core entry
+// 15094 → 15102 B, core + middleware 16943 → 16954 B, core + testing 16349 → 16354 B).
+// route-match.ts is server-only and in no row. No budget raised.
+// liaise/server, task 3: the entry and readInput. So far the entry exports only types, so
+// `server entry` measures 20 B (an empty module) and `core + server` equals the core entry,
+// 15102 B; readInput is internal and joins a row once a later task exports something that uses it.
+// Both rows are new: budgets 100 B (a tripwire above the empty module) and 16300 B (core entry
+// plus ~8%). REST only (7507 B) and core entry (15102 B) are unchanged.
+// liaise/server, task 5: implement() is the entry's first runtime export, and it brings the route
+// matcher's compiler (measured: server entry 20 → 596 B, core + server 15102 → 15506 B). Budgets
+// set ~8% over: server entry 100 → 650, core + server 16300 → 16750. REST only and core entry
+// are unchanged.
+// liaise/server, task 6: mount() brings the matcher, readInput and toResponse into the entry
+// (measured: server entry 596 → 3006 B, core + server 15506 → 17585 B). Budgets set ~8% over:
+// server entry 650 → 3250, core + server 16750 → 19000. REST only and core entry are unchanged.
+// liaise/server, task 7: fetchFrom in liaise/testing (measured: core + testing 16354 → 16444 B). Under
+// its budget, so none raised; every other row is unchanged (REST only 7507 B, core entry 15102 B).
+// liaise/server, final review fixes: the fixed-query tie-break, fixedQuery and a non-global token
+// regex in the matcher, the input's fixed-pair filter and the noRoute code (measured: server entry
+// 3006 → 3135 B, core + server 17585 → 17721 B). Within budget, so none raised; REST only and core
+// entry are unchanged.
+const budgets = { 'REST only': 7700, 'GraphQL only': 5900, 'core + polling': 10250, 'core + pager': 10700, 'core entry': 15800, 'core + middleware': 17100, 'core + testing': 16700, 'server entry': 3250, 'core + server': 19000 }
 
 let failed = false
 for (const [name, contents] of Object.entries(entries)) {

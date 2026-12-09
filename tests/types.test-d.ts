@@ -13,6 +13,10 @@ import { paginate } from '../src/paginate.js'
 import { createGraphQL, Operation, gql } from '../src/graphql.js'
 import { withHeaders } from '../src/with-headers.js'
 import type { WithHeadersOptions } from '../src/index.js'
+import type { ErrorsOf } from '../src/types.js'
+import { poll, pollUntil } from '../src/poll.js'
+import type { Pollable } from '../src/poll.js'
+import { createPager } from '../src/pager.js'
 
 interface User { id: string; name: string }
 
@@ -708,5 +712,56 @@ describe('dedupe with a key function (#29)', () => {
     const viaDefine = defineRequest<User>()({ ...base })
     createApi({ baseUrl: '', requests: { viaDefine } })
     expectTypeOf<RequestConfig['dedupe']>().toEqualTypeOf<boolean | ((params: any) => string | number) | undefined>()
+  })
+})
+
+describe('declared error names', () => {
+  interface Saved { id: string; text: string }
+  const save = defineRequest<Saved, { id: string }>()({
+    method: 'PUT',
+    path: '/n/:id',
+    errors: { conflict: 409, notFound: 404 },
+  })
+  const plain = defineRequest<Saved, { id: string }>()({ method: 'PUT', path: '/n/:id' })
+  const untyped = new Request<{ id: string }, Saved>({ method: 'PUT', path: '/n/:id' })
+
+  it('carries the declared names on the definition', () => {
+    expectTypeOf<ErrorsOf<typeof save>>().toEqualTypeOf<'conflict' | 'notFound'>()
+  })
+
+  it('is never for a definition without errors, and string for new Request', () => {
+    expectTypeOf<ErrorsOf<typeof plain>>().toEqualTypeOf<never>()
+    expectTypeOf<ErrorsOf<typeof untyped>>().toEqualTypeOf<string>()
+  })
+
+  it('reads a widened RequestConfig as any name', () => {
+    const widened: RequestConfig = { method: 'GET', path: '/x', errors: { conflict: 409 } }
+    const viaDefine = defineRequest<Saved>()({ ...widened })
+    expectTypeOf<ErrorsOf<typeof viaDefine>>().toEqualTypeOf<string>()
+  })
+
+  it('leaves the createApi call types as they were', () => {
+    const client = createApi({ baseUrl: '', requests: { save, plain } })
+    expectTypeOf(client.save).parameter(0).toEqualTypeOf<{ id: string }>()
+    expectTypeOf(client.save).parameter(0).toEqualTypeOf<Parameters<typeof client.plain>[0]>()
+    expectTypeOf(client.save).returns.toEqualTypeOf<ReturnType<typeof client.plain>>()
+    expectTypeOf(client.save).returns.toEqualTypeOf<Promise<Result<Saved>>>()
+  })
+
+  it('is assignable to a Request that names no errors', () => {
+    const asPlain: Request<{ id: string }, Saved> = save
+    const alsoPlain: Request<{ id: string }, Saved> = plain
+    expectTypeOf(asPlain).not.toBeAny()
+    expectTypeOf(alsoPlain).not.toBeAny()
+    expectTypeOf(save).toMatchTypeOf<Request<{ id: string }, Saved>>()
+  })
+
+  it('still feeds poll, pollUntil and createPager', () => {
+    const client = createApi({ baseUrl: '', requests: { save } })
+    const endpoint: Pollable<{ id: string }, Saved> = client.save
+    expectTypeOf(endpoint).not.toBeAny()
+    poll(client.save, { id: '1' }, () => {}, { every: 1_000 })()
+    void pollUntil(client.save, { id: '1' }, { every: 1_000, until: () => true })
+    createPager(client.save, { id: '1' }, { next: () => null })
   })
 })

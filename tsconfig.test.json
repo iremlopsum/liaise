@@ -8,6 +8,7 @@
       "liaise": ["./src/index.ts"],
       "liaise/middleware": ["./src/built-in-middleware.ts"],
       "liaise/testing": ["./src/testing.ts"],
+      "liaise/server": ["./src/server.ts"],
       "zod": ["./tests/helpers/zod.ts"]
     }
   },

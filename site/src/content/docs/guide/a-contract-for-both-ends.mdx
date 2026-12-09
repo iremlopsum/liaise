@@ -11,7 +11,7 @@ Your server checks what comes in with a schema. `ParamsOf` reads the client's pa
 
 <Example name="params-of" />
 
-On the server, check what arrives with the same schema. The client sends params the way [Sending data](/guide/sending-data/) describes: path params fill the path, and the rest go to the query string on a `GET` or `DELETE` and to the JSON body otherwise. Rebuild one object from those and parse it.
+On the server, `implement` from `liaise/server` checks what arrives with the same schema. It rebuilds one object from the path, the query string and the body, the way [Sending data](/guide/sending-data/) describes the client sending them, and parses it. [Serving your API](/guide/serving-your-api/) shows it. On a server that isn't liaise's, do the same by hand: path params fill the path, and the rest go to the query string on a `GET` or `DELETE` and to the JSON body otherwise.
 
 ## How ParamsOf types a field
 

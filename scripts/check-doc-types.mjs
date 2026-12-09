@@ -72,8 +72,8 @@ for (const f of intro) { const p = join(tmp, 'intro', f.name); mkdirSync(dirname
 
 const BASE = {
   target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true, noEmit: true, skipLibCheck: false,
-  lib: ['ES2022', 'DOM'], types: [], baseUrl: root,
-  paths: { liaise: ['src/index.ts'], 'liaise/middleware': ['src/built-in-middleware.ts'], 'liaise/testing': ['src/testing.ts'] },
+  lib: ['ES2022', 'DOM', 'DOM.Iterable'], types: [], baseUrl: root,
+  paths: { liaise: ['src/index.ts'], 'liaise/middleware': ['src/built-in-middleware.ts'], 'liaise/testing': ['src/testing.ts'], 'liaise/server': ['src/server.ts'] },
 }
 /** Runs tsc over `files` with `options` over BASE: [] when clean, else regex matches (or one raw string). */
 function tsc(name, files, options = {}) {
