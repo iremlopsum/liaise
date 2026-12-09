@@ -267,6 +267,36 @@ describe('mount: failures and onError', () => {
     }
   })
 
+  it('passes onError an Error named ServerFault, with the reason as its message, for a failure mount detects', async () => {
+    const cases = [
+      { result: { data: { id: '1', body: '' }, error: { code: 'conflict' } }, reason: 'A handler result has both data and error' },
+      { result: { error: { code: 'gone' } }, reason: '"gone" is not an error this definition declares' },
+      { result: { error: { code: 'conflict', payload: { current: 'x' } } }, reason: 'The payload for "conflict" does not match its schema' },
+    ]
+    for (const { result, reason } of cases) {
+      const onError = vi.fn()
+      const route = implement(saveNote, { input: saveNoteInput, errors: { conflict: z.object({ current: z.number() }) } },
+        () => result as never)
+      await internal(await mount([route], { onError })(put('/notes/n1', { body: 'x' })))
+      expect(onError, reason).toHaveBeenCalledTimes(1)
+      const [error] = onError.mock.calls[0] as [Error & { cause?: unknown }]
+      expect(error, reason).toBeInstanceOf(Error)
+      expect(error.message).toBe(reason)
+      expect(error.name).toBe('ServerFault')
+      expect(String(error)).toContain(reason)
+      if (reason.startsWith('The payload')) expect(error.cause).toEqual([expect.objectContaining({ path: ['current'] })])
+    }
+  })
+
+  it('passes onError what a handler throws, as the same object', async () => {
+    const thrown = new TypeError('x')
+    const onError = vi.fn()
+    const route = implement(getNote, { input: idInput }, () => { throw thrown })
+    await internal(await mount([route], { onError })(at('/notes/n1')))
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(onError.mock.calls[0][0]).toBe(thrown)
+  })
+
   it('answers 500 and reports once for a result whose data or error throws when read', async () => {
     const thrown = (where: string) => () => { throw new Error(where) }
     const results = [

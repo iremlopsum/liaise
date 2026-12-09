@@ -132,7 +132,9 @@ export interface MountOptions {
   basePath?: string
   /**
    * Called once for each server-side failure that answers a 500: a handler that throws or
-   * returns something it may not, or an input schema that throws. Nothing is printed without it.
+   * returns something it may not, or an input schema that throws. It gets what was thrown, or,
+   * for a failure liaise detects itself, an `Error` named `ServerFault` whose message says what
+   * was wrong. Nothing is printed without it.
    */
   onError?: (error: unknown, info: { request: globalThis.Request; route: { method: string; path: string } }) => void
 }

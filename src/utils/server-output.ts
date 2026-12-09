@@ -11,9 +11,16 @@ import type { Request as Definition } from '../request.js'
 import type { StandardSchemaV1 } from '../types.js'
 import { runSchema } from './validate.js'
 
-/** A handler bug. The caller answers `INTERNAL()` and reports `reason` and `cause`. */
-export class ServerFault {
-  constructor(readonly reason: string, readonly cause?: unknown) {}
+/** A handler bug, as the `Error` `onError` gets: `message` is the reason, `cause` what lay under it. */
+export class ServerFault extends Error {
+  // ES2020's lib has no Error `cause`, and `new Error(message, { cause })` is newer than that target.
+  declare readonly cause?: unknown
+
+  constructor(readonly reason: string, cause?: unknown) {
+    super(reason)
+    this.name = 'ServerFault'
+    if (cause !== undefined) this.cause = cause
+  }
 }
 
 /** The only body a client ever sees for a server-side failure: nothing about the cause. */
