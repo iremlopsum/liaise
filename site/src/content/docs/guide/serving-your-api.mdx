@@ -146,7 +146,7 @@ import { serve } from '@hono/node-server'
 serve({ fetch: mount(routes, { basePath: '/api' }), port: 3000 })
 ```
 
-liaise tests the handler against a `Request` it builds, and against a Node server whose bridge is written in its own test suite. It doesn't run Hono, so the lines above follow Hono's documentation, not a test in this repository.
+liaise's own tests run the Hono setup above over real HTTP: `app.mount` with a prefix and no `basePath`, a Hono middleware in front, and `@hono/node-server` as the server. They also run `basePath` on a Node server that passes full URLs, through a small bridge written in the tests, so the Node snippet joins two tested pieces but isn't run as written. Bun, Deno and Workers aren't run at all; those snippets follow each host's documentation.
 
 ## Test the client against the server
 

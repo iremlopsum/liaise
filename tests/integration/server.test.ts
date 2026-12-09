@@ -1,7 +1,9 @@
-// liaise/server over real HTTP. A node:http server runs a small bridge (IncomingMessage to a web
-// Request, the handler's Response back to the socket), and the client uses real fetch.
-// Hono itself is not exercised: the third case only simulates what its app.mount('/api', handler) does.
+// liaise/server over real HTTP, with real fetch from a liaise client. Two hosts serve the handler: a
+// node:http server with a small bridge of our own (IncomingMessage to a web Request, the Response back
+// to the socket), and a Hono app (app.mount with a prefix, Hono middleware in front) on @hono/node-server.
 import http from 'node:http'
+import { serve } from '@hono/node-server'
+import { Hono } from 'hono'
 import { describe, it, expect, afterEach } from 'vitest'
 import { z } from 'zod/v4'
 import { createApi } from '../../src/create-api.js'
@@ -90,15 +92,50 @@ describe('liaise/server over HTTP', () => {
     expect(await outside.text()).toBe('{"code":"notFound"}')
   })
 
-  it("works like Hono's app.mount('/api', handler), simulated: the host strips the prefix, no basePath", async () => {
-    const handler = mount(routes)
-    const base = await listen(request => {
-      const url = new URL(request.url)
-      if (!url.pathname.startsWith('/api/')) return Promise.resolve(new Response('host 404', { status: 404 }))
-      url.pathname = url.pathname.slice('/api'.length)
-      return handler(new globalThis.Request(url, request))
+  it("runs under Hono's app.mount('/api', handler) with no basePath, behind Hono middleware", async () => {
+    const order: string[] = []
+    const recorded = [
+      implement(saveNote, { input: saveNoteInput }, input => {
+        order.push('handler')
+        return input.body === 'stale'
+          ? { error: { code: 'conflict', payload: { id: input.id, body: 'newer' } } }
+          : { data: input }
+      }),
+    ]
+    const app = new Hono()
+    app.use(async (c, next) => {
+      order.push('hono')
+      await next()
+      c.header('x-from-hono', 'yes')
     })
+    // Hono strips '/api' before the handler sees the request, so liaise gets no basePath.
+    app.mount('/api', mount(recorded))
+    const port = await new Promise<number>(ready => {
+      open.push(serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 }, info => ready(info.port)) as http.Server)
+    })
+    const base = `http://127.0.0.1:${port}`
+
     await roundTrip(`${base}/api`)
+
+    // Hono's middleware ran before the handler, and its header reaches the client on liaise's response.
+    order.length = 0
+    const through = await fetch(`${base}/api/notes/n1`, {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ body: 'hello' }),
+    })
+    expect(through.status).toBe(200)
+    expect(await through.json()).toEqual({ id: 'n1', body: 'hello' })
+    expect(order).toEqual(['hono', 'handler'])
+    expect(through.headers.get('x-from-hono')).toBe('yes')
+
+    // Inside the prefix, an unknown path is liaise's own 404.
+    const inside = await fetch(`${base}/api/nope`, { method: 'PUT' })
+    expect(inside.status).toBe(404)
+    expect(await inside.text()).toBe('{"code":"notFound"}')
+
+    // Outside the prefix, the 404 is Hono's.
+    const outside = await fetch(`${base}/notes/n1`, { method: 'PUT' })
+    expect(outside.status).toBe(404)
+    expect(await outside.text()).not.toBe('{"code":"notFound"}')
   })
 
   it('answers 405 with Allow over the wire', async () => {
