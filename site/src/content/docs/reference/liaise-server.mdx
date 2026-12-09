@@ -80,16 +80,17 @@ A client that declares `invalid: 400` or `unsupported: 415` on a definition gets
 ## How routes match
 
 - **A template is the definition's path.** `:name` segments capture a decoded value. A trailing slash on the request is ignored.
-- **A fixed query on the template has to be present.** A route for `/notes?dryRun=false` matches only a request that carries `dryRun=false`.
+- **A fixed query on the template has to be present.** A route for `/notes?dryRun=false` matches only a request that carries `dryRun=false`. The order of the pairs doesn't count: `/items?x=1&y=2` and `/items?y=2&x=1` are the same template.
 - **More literal segments win.** When two templates match one path, `/notes/new` is chosen over `/notes/:id`.
-- **A tie goes to the first route in the array.** Register `/files/:name.json` before `/files/:name`.
+- **On a tie in literal segments, more fixed query pairs win.** A request that carries `dryRun=true` reaches `/items/bulk?dryRun=true` rather than `/items/bulk`, in either registration order.
+- **A tie that remains goes to the first route in the array.** Register `/files/:name.json` before `/files/:name`.
 - **The method has to match.** A path that exists only under other methods is a `405`.
 
 ## When mount throws
 
 `mount` throws a `TypeError` at setup, and only then, for:
 
-- two routes with the same method and template
+- two routes with the same method and template, with a fixed query's pairs in any order
 - a value in `routes` that isn't a route from `implement`, such as a plain or spread object
 - a route whose definition `implement` couldn't read
 - a `routes` argument that isn't an array

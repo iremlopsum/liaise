@@ -199,8 +199,12 @@ export function mount(routes: readonly Route[], options?: MountOptions): (reques
         const params = matchRoute(parts.compiled, pathname, url.searchParams)
         if (!params) continue
         allow.add(parts.compiled.method)
-        // Both '/notes/new' and '/notes/:id' match '/notes/new'; the more literal one wins.
-        if (parts.compiled.method === method && (!best || parts.compiled.literals > best.parts.compiled.literals)) {
+        // Both '/notes/new' and '/notes/:id' match '/notes/new'; the more literal one wins. On a tie
+        // more fixed query pairs win, so '/items/bulk?dryRun=true' beats '/items/bulk' in any order.
+        const { literals, queryPairs } = parts.compiled
+        const rival = best?.parts.compiled
+        if (parts.compiled.method === method && (!rival || literals > rival.literals
+          || (literals === rival.literals && queryPairs > rival.queryPairs))) {
           best = { parts, params }
         }
       }

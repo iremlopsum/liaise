@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { z } from 'zod/v4'
-import { defineRequest } from 'liaise'
+import { createApi, defineRequest } from 'liaise'
 import { implement, mount } from 'liaise/server'
+import { fetchFrom } from 'liaise/testing'
 import type { HandlerContext, Route } from 'liaise/server'
 
 type Note = { id: string; body: string }
@@ -92,6 +93,19 @@ describe('mount: matching', () => {
     expect(await (await mount([xc, by])(at('/a/b/c'))).json()).toBe('x/c')
     expect(await (await mount([by, xc])(at('/a/b/c'))).json()).toBe('b/y')
   })
+
+  it('sends a request to the route with more fixed query pairs when literals tie, in either order', async () => {
+    const bulk = defineRequest<string, { items: string[] }>()({ method: 'POST', path: '/items/bulk' })
+    const dryRun = defineRequest<string, { items: string[] }>()({ method: 'POST', path: '/items/bulk?dryRun=true' })
+    const real = implement(bulk, {}, () => ({ data: 'real' }))
+    const dry = implement(dryRun, {}, () => ({ data: 'dry' }))
+    for (const routes of [[real, dry], [dry, real]]) {
+      const api = createApi({ baseUrl: 'https://api.test', requests: { bulk, dryRun }, fetch: fetchFrom(mount(routes)) })
+      const order = routes.map(route => route.path).join(', ')
+      expect((await api.dryRun({ items: ['a'] })).data, order).toBe('dry')
+      expect((await api.bulk({ items: ['a'] })).data, order).toBe('real')
+    }
+  })
 })
 
 describe('mount: construction', () => {
@@ -100,6 +114,12 @@ describe('mount: construction', () => {
     const twin = implement(other, {}, () => ({ data: { id: '1', body: '' } }))
     expect(() => mount([getRoute, twin])).toThrow(TypeError)
     expect(() => mount([getRoute, twin])).toThrow(/GET \/notes\/:id.*GET \/notes\/:noteId/)
+  })
+
+  it('throws for two routes whose fixed query pairs differ only in order', () => {
+    const xy = implement(defineRequest<string>()({ method: 'GET', path: '/items?x=1&y=2' }), {}, () => ({ data: 'xy' }))
+    const yx = implement(defineRequest<string>()({ method: 'GET', path: '/items?y=2&x=1' }), {}, () => ({ data: 'yx' }))
+    expect(() => mount([xy, yx])).toThrow(/GET \/items\?x=1&y=2.*GET \/items\?y=2&x=1/)
   })
 
   it('throws a TypeError for a value that is not a route from implement()', () => {

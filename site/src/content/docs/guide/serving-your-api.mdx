@@ -103,7 +103,7 @@ When a client hangs up, a handler that awaits `request.signal` may reject with a
 
 - **`404` `{"code":"notFound"}`** for a path no route matches.
 - **`405` `{"code":"methodNotAllowed"}` with an `Allow` header** for a path that exists under other methods. `HEAD` and `OPTIONS` are a `405` as well, unless a route declares them.
-- **Two templates can match one path.** The one with more literal segments wins, so `/notes/new` beats `/notes/:id`. On a tie the first route in the array wins: register `/files/:name.json` before `/files/:name`.
+- **Two templates can match one path.** The one with more literal segments wins, so `/notes/new` beats `/notes/:id`. When those tie, the one with more fixed query pairs wins, so a request that carries `dryRun=true` reaches `/items/bulk?dryRun=true` rather than `/items/bulk`, whichever you register first. A tie that remains goes to the first route in the array: register `/files/:name.json` before `/files/:name`.
 - **A trailing slash is ignored,** so `/notes/n1/` matches `/notes/:id`.
 - **A fixed query on a template has to be present.** A route for `/notes?dryRun=false` matches only a request that carries `dryRun=false`.
 

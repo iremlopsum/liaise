@@ -9,7 +9,7 @@
 
 import { PATH_TOKEN } from './path-params.js'
 
-/** A compiled route. Only these three fields are part of the contract. */
+/** A compiled route. Only these four fields are part of the contract. */
 export interface CompiledRoute {
   /** Upper-case HTTP method. */
   method: string
@@ -17,6 +17,8 @@ export interface CompiledRoute {
   template: string
   /** How many path segments have no `:name` token; a higher count is more specific. */
   literals: number
+  /** How many fixed query pairs the template carries; on a tie in `literals`, more is more specific. */
+  queryPairs: number
 }
 
 type Segment = { literal: string } | { name: string; suffix: string }
@@ -65,6 +67,7 @@ export function compileRoute(method: string, template: string): CompiledRoute {
     method: method.toUpperCase(),
     template: path + (at === -1 ? '' : template.slice(at)),
     literals: segments.filter(segment => 'literal' in segment).length,
+    queryPairs: [...query].length,
   }
   parts.set(route, { segments, query })
   return route
@@ -115,6 +118,7 @@ export function routeKey(route: CompiledRoute): string {
   const path = compiled
     ? '/' + compiled.segments.map(segment => ('literal' in segment ? segment.literal : `:${segment.suffix}`)).join('/')
     : route.template
-  const query = compiled ? compiled.query.toString() : ''
+  // Sorted, because '?x=1&y=2' and '?y=2&x=1' match the same requests.
+  const query = compiled ? [...compiled.query].map(pair => new URLSearchParams([pair]).toString()).sort().join('&') : ''
   return `${route.method} ${path}${query ? `?${query}` : ''}`
 }

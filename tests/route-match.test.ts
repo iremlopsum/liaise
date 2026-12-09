@@ -92,6 +92,13 @@ describe('compileRoute and routeKey', () => {
     expect(routeKey(compileRoute('GET', '/a/:x'))).not.toBe(routeKey(compileRoute('GET', '/a/b')))
   })
 
+  it('keys fixed query pairs in any order as one route', () => {
+    expect(routeKey(compileRoute('GET', '/a?x=1&y=2'))).toBe(routeKey(compileRoute('GET', '/a?y=2&x=1')))
+    expect(routeKey(compileRoute('GET', '/a?x=1&x=2'))).toBe(routeKey(compileRoute('GET', '/a?x=2&x=1')))
+    expect(routeKey(compileRoute('GET', '/a?x=1&y=2'))).not.toBe(routeKey(compileRoute('GET', '/a?x=1')))
+    expect(routeKey(compileRoute('GET', '/a?x=1'))).not.toBe(routeKey(compileRoute('GET', '/a?x=2')))
+  })
+
   it('counts the segments with no token as literals', () => {
     expect(compileRoute('GET', '/orgs/:org/repos').literals).toBe(2)
     expect(compileRoute('GET', '/users/:id.json').literals).toBe(1)
