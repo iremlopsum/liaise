@@ -11,6 +11,8 @@ A harness in the liaise repo runs axios, ky, ofetch and liaise through ten failu
 
 Each library runs every scenario twice: once set up the way its own docs describe, and once out of the box, with no options. The harness also measures each library's bundle size and the overhead it adds to a request, with plain `fetch` measured as the baseline.
 
+It compares HTTP clients only. `liaise/server` isn't measured, and neither are tools that give a client and a server one contract, such as [tRPC](https://trpc.io/docs), [ts-rest](https://ts-rest.com) and [Hono's typed client](https://hono.dev/docs/guides/rpc). Those are a different kind of tool, and [When it fits, and when it doesn't](/choosing/when-it-fits-and-when-it-doesnt/#you-need-openapi-clients-in-other-languages-or-a-server-framework) says when to pick one of them.
+
 ## How it stays fair
 
 - **The documented setup uses only each library's own docs.** Every option it sets has a link to the doc it comes from.

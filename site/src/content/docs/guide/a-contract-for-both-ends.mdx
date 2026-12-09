@@ -5,18 +5,20 @@ order: 5.5
 ---
 This page shows how to share endpoint definitions between a TypeScript client and a TypeScript server, and how to type the client's params from the schema the server checks them with. Read it when your front end and your API live in one repository, or when the API publishes its definitions as a package.
 
-A definition already holds what both ends must agree on: the method, the path and the types. Put the definitions in a module or package that both ends import, and a path or a param changes in one place.
+A definition already holds what both ends must agree on: the method, the path and the types. Put the definitions in a module or package that both ends import, and when a path or a param changes, you change it in one place.
 
-Your server checks what comes in with a schema. `ParamsOf` reads the client's params type from that schema, so the shape is written once:
+Your server checks what comes in with a schema. Instead of writing the same shape again as the client's params type, let `ParamsOf` read it from that schema, so you write the shape once:
 
 <Example name="params-of" />
 
-On the server, `implement` from `liaise/server` checks what arrives with the same schema. It rebuilds one object from the path, the query string and the body, the way [Sending data](/guide/sending-data/) describes the client sending them, and parses it. [Serving your API](/guide/serving-your-api/) shows it. On a server that isn't liaise's, do the same by hand: path params fill the path, and the rest go to the query string on a `GET` or `DELETE` and to the JSON body otherwise.
+On the server, `implement` from `liaise/server` checks what arrives with the same schema. It rebuilds one object from the path, the query string and the body, the way [Sending data](/guide/sending-data/) describes the client sending them, and parses that object. [Serving your API](/guide/serving-your-api/) shows it. If your server doesn't use `liaise/server`, do the same by hand: path params fill the path, and the rest go to the query string on a `GET` or `DELETE`, and to the JSON body otherwise.
 
 ## How ParamsOf types a field
 
+A schema has two types. Its input type is what it accepts. Its output type is what it gives back, after any coercion or transform. Here is how `ParamsOf` uses them:
+
 - **A field's type is what the client sends:** the schema's input type. A `transform` changes what the server gets, not what the client sends, so `z.string().transform(...)` stays a `string`.
-- **Where the input is `unknown`, the output type is used.** Path and query values arrive as strings, so their schemas coerce, and `z.coerce.number()` accepts anything. Its output, `number`, is what the client should send.
+- **Where the input is `unknown`, the output type is used.** Path and query values arrive as strings, so their schemas coerce. `z.coerce.number()` accepts anything, and its output, `number`, is what the client should send.
 - **A field with a default is optional,** because the server fills it in. `z.coerce.number().default(20)` makes `limit?: number`.
 - **An array of coerced values takes its output type too,** for a repeated query key: `z.array(z.coerce.number())` makes `number[]`.
 - **Only the top-level fields are mapped,** since params are flat. A coerced field inside a nested object, or on only some branches of a union, stays `unknown`: write that param's type by hand.
@@ -25,7 +27,7 @@ On the server, `implement` from `liaise/server` checks what arrives with the sam
 
 ## Keep the schemas out of the browser
 
-If a definition held a schema as a value, the validator would ship in every client bundle, for checks the client never runs. Keep the schemas and the definitions in separate files:
+The client never runs the server's input schemas, so they don't belong in its bundle. A definition that holds a schema as a value would put the validator in every client bundle. Keep the schemas and the definitions in separate files:
 
 {/* untyped: two files of a contract package that import each other */}
 ```ts
@@ -48,7 +50,7 @@ export const listNotes = defineRequest<Note[], ParamsOf<typeof listNotesInput>>(
 })
 ```
 
-- **Import the schemas with `import type` in `requests.ts`.** TypeScript erases it, so a bundler never loads `schemas.ts`. A plain `import` used only in `typeof` is erased too, unless `verbatimModuleSyntax` is on: then it stays in the output, and the bundler loads the validator.
+- **Import the schemas with `import type` in `requests.ts`.** TypeScript erases it, so a bundler never loads `schemas.ts`. A plain `import` used only in `typeof` is erased too, unless `verbatimModuleSyntax` is on. Then it stays in the output, and the bundler loads the validator.
 - **Give the contract package two entry points,** `contract/schemas` and `contract/requests`, and no root file that re-exports both. A root file that re-exports the schemas as values can put them back in any bundle that imports it.
 - **Guard `requests.ts` with a lint rule** that refuses a value import from the schemas, such as `@typescript-eslint/no-restricted-imports` with `allowTypeImports: true`.
 

@@ -14,7 +14,7 @@ This page lists what `liaise/server` exports and every answer `mount` gives. Loo
 | `HandlerResult<R, C>` | type | What a handler returns. See [HandlerResult](#handlerresult). |
 | `MountOptions` | type | The options of `mount`. See [mount options](#mount-options). |
 
-It is a separate entry point, and nothing in `liaise` imports it, so a client bundle never contains it. It uses only web-standard `Request` and `Response`.
+It is a separate entry point, and nothing in `liaise` imports it, so a client bundle never contains it. It uses only web-standard APIs.
 
 ## implement()
 
@@ -44,7 +44,7 @@ type HandlerResult<R, C extends string> =
   | { data?: null; error: { code: C; payload?: unknown }; headers?: HeadersInit }
 ```
 
-The other side may be `null`: `{ data, error: null }` is data, and `{ data: null, error }` is an error. That is the shape liaise's client returns, so a handler can return a core's result in that shape unchanged.
+The other side may be `null`: `{ data, error: null }` is data, and `{ data: null, error }` is an error. That is the shape liaise's client returns, so a handler can return a result in that shape from a function of yours unchanged.
 
 | Field | Rule |
 | ----- | ---- |

@@ -1,13 +1,13 @@
 ---
 title: "How it fits together"
-description: "The four pieces of liaise, the path one call takes through them, and which setting wins when you write it in more than one place."
+description: "The four pieces of a liaise client, the path one call takes through them, which setting wins when you write it in more than one place, and the server half that can share the same definitions."
 order: 3
 ---
-This page names the four pieces you used in [Quick start](/start/quick-start/), follows one call through them, and shows which setting wins when you write it in more than one place. Read it once before the guide, and come back when a setting doesn't do what you expected.
+This page names the four pieces you used in [Quick start](/start/quick-start/), follows one call through them, and shows which setting wins when you write it in more than one place. At the end, it shows how the same definitions can serve your API. Read it once before the guide, and come back when a setting doesn't do what you expected.
 
 ## Four pieces
 
-liaise has four pieces, and every call takes the same path through them. In Quick start, `getUser` was the endpoint definition, `api` the client, `api.getUser({ id: '42' })` the call, and `{ data, error }` its `Result`.
+On the client side, liaise has four pieces, and every call takes the same path through them. In Quick start, `getUser` was the endpoint definition, `api` the client, `api.getUser({ id: '42' })` the call, and `{ data, error }` its `Result`.
 
 | Piece | What it is |
 | ----- | ---------- |
@@ -84,5 +84,25 @@ api.getReport.getHeaders() // { 'x-api-version': '2' }
 `timeout: 0` at the most specific level means no deadline, so an endpoint can opt out of the client's `timeout` ([details](/guide/cancelling-deadlines-and-stale-requests/#set-a-deadline-with-timeout)).
 
 The other settings each live at one level. `baseUrl`, `log` and `onError` go on the client. `method`, `path`, `responseType`, `schema`, `bodyAs`, `dedupe` and `share` go on the endpoint. `signal` and `skipMiddleware` go on the call. [createApi options](/reference/createapi-options/), [Endpoint options](/reference/endpoint-options/) and [CallOptions](/reference/calloptions/) list every setting at each level.
+
+## The server half
+
+An endpoint definition holds what both ends of a call must agree on: the method, the path and the types. A TypeScript server can import the same REST definitions your client uses, and `liaise/server` adds two pieces on that side:
+
+| Piece | What it is |
+| ----- | ---------- |
+| `implement` | Binds a definition to the handler that answers it, and optionally to a schema that checks what comes in. It gives back a route. The compiler checks the handler, and the schema if you give one, against the definition. |
+| `mount` | Turns your routes into one fetch handler: a function from a web `Request` to a `Response`, which your host runs. |
+
+One definition then feeds both ends. Here `getNote` is defined once:
+
+```text
+getNote → createApi → api.getNote({ id: 'n1' }) → Result      the client
+getNote → implement → mount → handler(request) → Response    the server
+```
+
+The server half is optional. A liaise client calls any HTTP API, whatever its server is written in. And your client bundle never contains `liaise/server`: it is a separate import, and nothing in `liaise` imports it.
+
+[A contract for both ends](/guide/a-contract-for-both-ends/) shows how to share the definitions, and how to type the client's params from the server's schema. [Serving your API](/guide/serving-your-api/) shows `implement` and `mount` at work, and what stays with your host.
 
 **Next:** [Defining endpoints](/guide/defining-endpoints/) starts the guide: how the path and the types decide what a call accepts.

@@ -1,7 +1,7 @@
 {
   "name": "liaise",
   "version": "5.6.0",
-  "description": "Type-safe API client for REST and GraphQL on standard fetch. Never throws. Zero dependencies.",
+  "description": "Type-safe API client for REST and GraphQL on standard fetch, with a server entry that serves the same REST definitions. Never throws. Zero dependencies.",
   "type": "module",
   "sideEffects": false,
   "main": "./dist/index.js",
@@ -73,7 +73,10 @@
     "never-throws",
     "zero-dependency",
     "api-client",
-    "http-client"
+    "http-client",
+    "server",
+    "fetch-handler",
+    "contract"
   ],
   "devDependencies": {
     "@hono/node-server": "2.1.11",

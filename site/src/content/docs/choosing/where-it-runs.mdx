@@ -1,9 +1,9 @@
 ---
 title: "Where it runs"
-description: "The runtimes CI tests liaise on, the ones it should work on, and why it fits any framework."
+description: "The runtimes CI tests liaise on, the ones it should work on, why it fits any framework, and the hosts that serve liaise/server's handler."
 order: 3
 ---
-Read this page to check that liaise runs where your code runs. liaise has no dependencies. It uses `fetch` and the standard web types that come with it, such as `Headers` and `AbortController`.
+Read this page to check that liaise runs where your code runs. liaise has no dependencies. It uses `fetch` and the standard web types that come with it, such as `Headers` and `AbortController`. If you serve your API with `liaise/server`, the last section, [Serving your API](#serving-your-api), lists the hosts.
 
 ## Runtimes
 
@@ -24,5 +24,21 @@ On React Native, where `AbortSignal.timeout` is missing, [`timeout`](/guide/canc
 ## Any framework
 
 liaise has no hooks and no framework code. A client is a plain object of functions that return promises, so it works in React, Vue, Svelte, Solid, Angular, server loaders, workers and scripts. The recipes show it with [TanStack Query](/recipes/use-with-tanstack-query/), [React](/recipes/use-with-react/), [a store](/recipes/load-the-current-user-into-a-store/) and [a server](/recipes/one-me-per-page-view-on-the-server/).
+
+## Serving your API
+
+`mount` from `liaise/server` gives you a fetch handler: a function from a web `Request` to a `Promise<Response>`. It uses only web-standard APIs, so any host that serves that kind of function can run it.
+
+If you serve your API under a prefix, such as `/api`, whether you need `basePath` depends on the host: set it when the host leaves the prefix in the URL ([mount options](/reference/liaise-server/#mount-options)).
+
+| Host | `basePath` | Status |
+| ---- | ---------- | ------ |
+| Hono 4 on Node, through `@hono/node-server` | Leave it out: Hono strips the prefix | Run by liaise's tests over real HTTP, mounted both ways Hono offers: `app.mount` and `mount` from `hono/mount` |
+| Hono 5 | Leave it out: Hono strips the prefix | Takes the same handler, not run by liaise's tests |
+| Bun, Deno, Cloudflare Workers | Set it: they pass the full URL | Take the same handler, not run by liaise's tests |
+
+liaise has no Node adapter of its own. Its tests also run `basePath` on a plain `node:http` server, through a small bridge written in the tests. [Run it on a host](/guide/serving-your-api/#run-it-on-a-host) shows the code for each host.
+
+This is a different job from **calling APIs from a server**, where the liaise client runs inside your server code, such as a page's loaders. For that, the [runtimes](#runtimes) at the top of this page apply, and the [One /me per page view on the server](/recipes/one-me-per-page-view-on-the-server/) recipe shows an example.
 
 **Next:** That's Choosing liaise. The reference lists every option and export, starting with [createApi options](/reference/createapi-options/).

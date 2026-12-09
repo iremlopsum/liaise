@@ -1,4 +1,4 @@
-// Rules E-1, E-4 and E-5 for every entry point (CLAUDE.md, Hard rules). The entries come from
+// Rules E-1, E-2, E-4 and E-5 for every entry point (CLAUDE.md, Hard rules). The entries come from
 // package.json's `exports`, so a new subpath is checked the moment it is added there. Every file
 // is read as text; nothing is imported or run.
 import { describe, it, expect } from 'vitest'
@@ -86,6 +86,13 @@ describe('entry points', () => {
     const src = entries.find(e => e.name === entry)?.src
     expect(src, `${entry} is not in package.json's exports`).toBeDefined()
     expect(reachable(src!).has(file)).toBe(true)
+  })
+
+  it('E-2: package.json declares no dependency a consumer would install, peer and optional included', () => {
+    // Every entry ships from this one package.json, so one field covers them all.
+    const pkg = JSON.parse(read('package.json')) as Record<string, unknown>
+    for (const field of ['dependencies', 'peerDependencies', 'optionalDependencies'])
+      expect(Object.keys((pkg[field] ?? {}) as object), field).toEqual([])
   })
 
   describe('E-4: every entry gets the same checks', () => {

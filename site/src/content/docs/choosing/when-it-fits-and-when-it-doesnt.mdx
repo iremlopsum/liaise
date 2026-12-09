@@ -1,6 +1,6 @@
 ---
 title: "When it fits, and when it doesn't"
-description: "The projects liaise suits, and when to use Apollo Client, urql, TanStack Query, a client that throws, or plain fetch instead."
+description: "The projects liaise suits, and when to use Apollo Client, urql, TanStack Query, a client that throws, plain fetch, tRPC, ts-rest or Hono's typed client instead."
 order: 1
 ---
 Read this page when you're deciding whether liaise belongs in your project. It starts with the cases where something else is the right choice, then lists the projects liaise suits.
@@ -35,6 +35,12 @@ With liaise, you convert at the one place that needs a throw, as the [TanStack Q
 
 liaise reads each response body whole before it returns, so it has no streaming responses and no server-sent events. It doesn't report upload or download progress, and it has no WebSockets. For a stream or server-sent events, use `fetch` directly. For progress, use `XMLHttpRequest`, or axios, whose `onUploadProgress` and `onDownloadProgress` options report it. Sending a `ReadableStream` as a request body does work, in runtimes whose `fetch` supports it ([Stream bodies](/reference/behaviour-in-detail/#stream-bodies)).
 
+### You need OpenAPI, clients in other languages, or a server framework
+
+liaise's definitions are TypeScript code. liaise doesn't produce an OpenAPI document from them, so a client in another language, or a tool that reads OpenAPI, can't use them. And `liaise/server` isn't a server framework. It matches a method and a path, and checks what goes in and what comes out. For now it reads only JSON request bodies, and a body of any other type gets a `415`. Middleware, sessions, CORS and any other routing stay with your host ([What liaise/server is not](/guide/serving-your-api/#what-liaiseserver-is-not)).
+
+Three tools also keep a TypeScript client and server on one set of types. [tRPC](https://trpc.io/docs) and [Hono's typed client](https://hono.dev/docs/guides/rpc) derive the client's types from the server's router, so there is no separate definition file to write or share. [ts-rest](https://ts-rest.com) uses a contract object that both ends import, as liaise does, and it can produce an OpenAPI document from it. If OpenAPI is what you need, check what each tool's own docs say it can generate. liaise can't. Hono is also a full server framework, if you want one.
+
 ## When liaise fits
 
 liaise is a good fit when you have:
@@ -42,5 +48,6 @@ liaise is a good fit when you have:
 - **Many endpoints with one auth setup.** Each endpoint is one [`defineRequest`](/guide/defining-endpoints/), and one [auth middleware](/recipes/add-an-auth-header-and-refresh-the-token-on-a-401/) covers them all.
 - **Failure handling that matters**, such as a checkout or a form. Every failure comes back as a value with a [kind you can switch on](/guide/handling-errors/).
 - **One API layer shared across frameworks, servers and scripts.** A client is a plain object of functions that return promises, so the same one runs in each. [Where it runs](/choosing/where-it-runs/) lists the runtimes.
+- **A TypeScript front end and server in one repository, or an API that publishes its definitions as a package.** Both ends import the same definitions, so you change a path or a param in one place, and [`liaise/server`](/guide/serving-your-api/) can serve them ([A contract for both ends](/guide/a-contract-for-both-ends/)).
 
 **Next:** [How it compares](/choosing/how-it-compares/) explains how liaise was measured against fetch, axios, ky and ofetch, and where to read the results.

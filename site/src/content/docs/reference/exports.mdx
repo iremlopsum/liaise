@@ -32,7 +32,7 @@ Each entry point is a separate import, and your bundler leaves out what you don'
 | `poll` | function | Asks an endpoint on an interval and hands every `Result` to a callback, until `stop()` ([Polling](/guide/polling/)). |
 | `pollUntil` | function | Asks an endpoint on an interval until a condition holds, and resolves with that `Result` ([Polling](/guide/polling/#waiting-until-something-is-done-with-polluntil)). |
 | `createPager` | function | Pages through an endpoint and keeps a state a UI can subscribe to: numbered, cursor-based, or one growing list ([createPager()](/reference/pager/)). |
-| `ApiError` | class | The `error` of a failed call ([Result and ApiError](/reference/result-and-apierror/)). |
+| `ApiError` | class | The `error` of a failed call. An error the endpoint declares also carries `code` and `payload` ([Result and ApiError](/reference/result-and-apierror/)). |
 | `createGraphQL` | function | Creates a GraphQL client from your operations ([createGraphQL options](/reference/creategraphql-options/)). |
 | `Operation` | class | Defines one GraphQL operation ([Operation options](/reference/operation-options/)). |
 | `gql` | function | Marks a template string as GraphQL for your editor, and returns it as a plain string. |
