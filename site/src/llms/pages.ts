@@ -14,7 +14,7 @@ declare const __LIAISE_TESTS_DIR__: string // the repo's tests/, set in astro.co
 export const ROOT = new URL(import.meta.env.BASE_URL, import.meta.env.SITE).href.replace(/\/$/, '')
 
 export const SUMMARY =
-  'liaise is a type-safe REST and GraphQL client for TypeScript, built on the standard fetch, with zero runtime dependencies. Every call returns a Result, { data, error }, instead of throwing, and error.kind names the failure: http, network, timeout, abort, parse or middleware.'
+  'liaise is a type-safe REST and GraphQL client for TypeScript, built on the standard fetch, with zero runtime dependencies. Every call returns a Result, { data, error }, instead of throwing, and error.kind names the failure: http, network, timeout, abort, parse or middleware. Its server entry, liaise/server, answers REST calls from the same definitions the client calls.'
 
 export type MdPage = { id: string; title: string; description?: string; group: string; groupDir: string; html: string; md: string; markdown: string }
 
