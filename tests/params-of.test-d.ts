@@ -43,6 +43,11 @@ describe('ParamsOf', () => {
     expectTypeOf<ParamsOf<typeof s>>().toEqualTypeOf<{ meta: unknown }>()
   })
 
+  it('maps top-level fields only: a coerced field inside a nested object keeps its unknown input', () => {
+    const s = z.object({ since: z.coerce.number(), filter: z.object({ limit: z.coerce.number() }) })
+    expectTypeOf<ParamsOf<typeof s>>().toEqualTypeOf<{ since: number; filter: { limit: unknown } }>()
+  })
+
   it('falls back to the output type for a schema with no input phantom', () => {
     const s = standIn.object({ id: standIn.string() })
     expectTypeOf<ParamsOf<typeof s>>().toEqualTypeOf<{ id: string }>()
