@@ -85,7 +85,7 @@ The test helpers and their types are listed under [liaise/testing](/reference/li
 | `mount` | function | Turns routes into one fetch handler, a function from a web `Request` to a `Response` ([mount options](/reference/liaise-server/#mount-options)). |
 | `Route` | type | What `implement` returns, and `mount` takes. |
 | `HandlerContext` | type | `{ request, signal }`, a handler's second argument. |
-| `HandlerResult` | type | What a handler returns: `{ data, status?, headers? }` or `{ error, headers? }` ([HandlerResult](/reference/liaise-server/#handlerresult)). |
+| `HandlerResult` | type | What a handler returns: `{ data, status?, headers? }` or `{ error, headers? }`, where the other side may be `null` ([HandlerResult](/reference/liaise-server/#handlerresult)). |
 | `MountOptions` | type | The options of `mount`: `basePath` and `onError`. |
 
 [Serving your API](/guide/serving-your-api/) shows them at work.

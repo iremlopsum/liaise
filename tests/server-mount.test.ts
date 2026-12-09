@@ -328,6 +328,16 @@ describe('mount: failures and onError', () => {
     expect(onError.mock.calls[0][0]).toBe(thrown)
   })
 
+  it('reports an Error in place of a null or undefined an input schema throws', async () => {
+    for (const thrown of [null, undefined]) {
+      const throwing = { '~standard': { version: 1, vendor: 'test', validate: () => { throw thrown } } } as never
+      const onError = vi.fn()
+      await internal(await mount([implement(getNote, { input: throwing }, vi.fn())], { onError })(at('/notes/n1')))
+      expect(onError, String(thrown)).toHaveBeenCalledTimes(1)
+      expect(onError.mock.calls[0][0], String(thrown)).toBeInstanceOf(Error)
+    }
+  })
+
   it('does not report a request the caller got wrong', async () => {
     const onError = vi.fn()
     const route = implement(saveNote, { input: saveNoteInput }, input => ({ data: input }))

@@ -147,6 +147,13 @@ describe("implement: a core's Result, the client's own shape", () => {
     implement(saveNote, { input: saveNoteInput }, () => ({ data: note, error: { code: 'conflict' } }))
   })
 
+  it('refuses a result with neither side set', () => {
+    // @ts-expect-error — no data, and a null error
+    implement(saveNote, { input: saveNoteInput }, () => ({ error: null }))
+    // @ts-expect-error — a Note can't be null
+    implement(saveNote, { input: saveNoteInput }, () => ({ data: null, error: null }))
+  })
+
   it('refuses a Fail with a code the definition does not declare', () => {
     // @ts-expect-error — only `conflict` is declared
     implement(saveNote, { input: saveNoteInput }, () => core.locked())
