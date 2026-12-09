@@ -73,7 +73,7 @@ The schemas apply on the way out too. A declared error's payload goes through th
 implement(getNote, {
   input: z.object({ id: z.string() }),
   errors: { unknownNote: z.object({ id: z.string() }) },
-}, ({ id }) => ({ error: { code: 'unknownNote' as const, payload: { id } } }))
+}, ({ id }) => ({ error: { code: 'unknownNote', payload: { id } } }))
 ```
 
 ## When the server fails

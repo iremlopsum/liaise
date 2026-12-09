@@ -17,7 +17,7 @@ const saveNote = defineRequest<Note, { id: string; body: string }>()({
 const routes = [
   implement(saveNote, { input: z.object({ id: z.string(), body: z.string() }) }, input =>
     input.body === 'stale'
-      ? { error: { code: 'conflict' as const, payload: { id: input.id, body: 'newer' } } }
+      ? { error: { code: 'conflict', payload: { id: input.id, body: 'newer' } } }
       : { data: input },
   ),
 ]

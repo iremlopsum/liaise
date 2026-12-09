@@ -135,6 +135,22 @@ async function main() {
   // @ts-expect-error — `gone` is not a declared code
   implement(saveUser, {}, () => ({ error: { code: 'gone' } }))
   console.log(saveRoute.method, saveRoute.path)
+  // A declared code needs no `as const` in any handler form the docs show
+  const getUser = defineRequest<User, { id: string }>()({ method: 'GET', path: '/users/:id', errors: { unknownUser: 404 } })
+  const users = new Map<string, User>()
+  const byId = schemaOf<{ id: string }>()
+  implement(getUser, { input: byId }, ({ id }) => {
+    const found = users.get(id)
+    return found ? { data: found } : { error: { code: 'unknownUser' } }
+  })
+  implement(getUser, { input: byId }, ({ id }) => {
+    const found = users.get(id)
+    if (found === undefined) return { error: { code: 'unknownUser', payload: { id } } }
+    return { data: found }
+  })
+  implement(getUser, { input: byId }, ({ id }) => ({ error: { code: 'unknownUser', payload: { id } } }))
+  implement(saveUser, { input: schemaOf<SaveUser>() }, input =>
+    input.name === 'stale' ? { error: { code: 'conflict', payload: { id: input.id } } } : { data: input })
   // mount: implemented routes as one fetch handler
   const mountOptions: MountOptions = { basePath: '/api', onError: (error, { request, route }) => console.log(error, request.url, route.method, route.path) }
   const serve: (request: globalThis.Request) => Promise<Response> = mount([saveRoute], mountOptions)

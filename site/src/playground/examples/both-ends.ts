@@ -31,7 +31,7 @@ const handler = mount(
   [
     implement(saveNote, { input: noteInput }, ({ id, body }) => {
       const existing = notes.get(id)
-      if (existing !== undefined) return { error: { code: 'conflict' as const, payload: { id, body: existing } } }
+      if (existing !== undefined) return { error: { code: 'conflict', payload: { id, body: existing } } }
       notes.set(id, body)
       return { data: { id, body } }
     }),

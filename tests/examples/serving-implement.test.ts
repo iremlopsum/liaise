@@ -19,7 +19,7 @@ const notes = new Map([['n1', { id: 'n1', body: 'hello' }]])
 // The server's half: a schema for what comes in, and the handler that answers it.
 const getNoteRoute = implement(getNote, { input: z.object({ id: z.string() }) }, ({ id }) => {
   const note = notes.get(id)
-  return note ? { data: note } : { error: { code: 'unknownNote' as const } }
+  return note ? { data: note } : { error: { code: 'unknownNote' } }
 })
 
 // A function from a web Request to a Response, for any host that serves one.
