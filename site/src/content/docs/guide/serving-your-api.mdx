@@ -17,10 +17,10 @@ The schema is any Standard Schema validator, the same kind `schema` takes on a r
 
 The compiler holds your server to the definition:
 
-- **`input` has to match the definition's params.** [`ParamsOf`](/guide/a-contract-for-both-ends/) of the schema must equal the params type, so a field the client can send and the server drops, or the reverse, is a type error. A path param the definition types as `string | number` takes a schema field typed `string`, `number` or `string | number`.
+- **`input` has to match the definition's params, as [`ParamsOf`](/guide/a-contract-for-both-ends/) reads the schema.** A field the client can send and the schema lacks is a type error, optional fields included, because the server would drop it. So is a field the schema requires and the client may leave out, or one typed differently on the two ends. One difference compiles: an optional schema field the definition doesn't have. The client can't send it, so the handler gets the field's default, or `undefined`. A path param the definition types as `string | number` takes a schema field typed `string`, `number` or `string | number`.
 - **`errors` is optional and keyed by the definition's declared names.** A name the definition doesn't declare is a type error.
 - **The handler returns the response type or a declared code.** `{ error: { code: 'unknownNote' } }` compiles. `{ error: { code: 'gone' } }` doesn't.
-- **A definition whose params are `FormData`, a `Blob` or another body liaise can't read as an object can't be implemented yet.** It is a compile error. At runtime such a body is a `415`.
+- **A definition whose params are `FormData`, a `Blob`, an array or another body liaise can't read as an object can't be implemented yet.** It is a compile error when the params type is made only of those. A union with a plain object, such as `FormData | { a: string }`, compiles. At runtime a body whose `Content-Type` isn't JSON is a `415`, and a JSON array is a `400`.
 
 The handler's second argument is `{ request, signal }`: the raw web `Request` and its `signal`. Read a header or a cookie from `request`, and pass `signal` on to whatever the handler awaits, so work stops when the client hangs up.
 

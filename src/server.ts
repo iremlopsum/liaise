@@ -51,7 +51,7 @@ interface RouteParts {
 // a handler returning less than R would otherwise widen R to match (no NoInfer before TS 5.4).
 type Fixed<T> = [T][T extends any ? 0 : never]
 
-type Unreadable = FormData | Blob | ArrayBuffer | ArrayBufferView | URLSearchParams | ReadableStream
+type Unreadable = FormData | Blob | ArrayBuffer | ArrayBufferView | URLSearchParams | ReadableStream | readonly unknown[]
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 
@@ -66,13 +66,16 @@ type PathFieldsAs<P, Q> = {
     : P[K]
 }
 
-type Matches<Q, P> = Same<Q, PathFieldsAs<P, Q>>
+// Mutual assignability lets a schema leave out an optional field the client can send, which the
+// server would then drop, so every named key of P must be in Q too. An index signature
+// (`Record<string, never>` for no params) names no field and skips this.
+type Matches<Q, P> = [string extends keyof P ? never : keyof P] extends [keyof Q] ? Same<Q, PathFieldsAs<P, Q>> : false
 
 /**
  * `unknown` when the input schema fits the definition's params, else a marker property
  * that TypeScript reports as missing, with the reason in its name (defineRequest's guards
- * do the same). Fits: no schema, or `ParamsOf<S>` and `P` assignable both ways, with a
- * path param's field taking the schema's string or number.
+ * do the same). Fits: no schema, or `ParamsOf<S>` and `P` assignable both ways, with every
+ * field of `P` in the schema and a path param's field taking the schema's string or number.
  */
 type InputGuard<S, P> =
   0 extends 1 & P ? unknown
@@ -95,7 +98,8 @@ type InputGuard<S, P> =
  */
 export function implement<P extends object, R, E extends string, S extends StandardSchemaV1<any> | undefined = undefined>(
   definition: Definition<P, R, E>,
-  schemas: { input?: S; errors?: Partial<Record<Fixed<E>, StandardSchemaV1<any>>> } & InputGuard<S, P>,
+  // With no declared errors the record would be `{}`, which takes any key without complaint.
+  schemas: { input?: S; errors?: [E] extends [never] ? undefined : Partial<Record<Fixed<E>, StandardSchemaV1<any>>> } & InputGuard<S, P>,
   handler: (
     input: S extends StandardSchemaV1<any> ? InferOutput<S> : unknown,
     ctx: HandlerContext,

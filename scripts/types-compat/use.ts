@@ -127,6 +127,11 @@ async function main() {
     c.signal.aborted ? { error: { code: 'conflict' } } : { data: { id: input.id, name: input.name } })
   // @ts-expect-error — the schema has no `name`
   implement(saveUser, { input: schemaOf<{ id: string }>() }, () => ({ data: { id: '1', name: 'Ada' } }))
+  const tagUser = defineRequest<User, { name: string; tag?: string }>()({ method: 'PUT', path: '/users/:id' })
+  // @ts-expect-error — the schema has no optional `tag`, so the server would drop it
+  implement(tagUser, { input: schemaOf<{ id: string; name: string }>() }, () => ({ data: { id: '1', name: 'Ada' } }))
+  // @ts-expect-error — tagUser declares no errors, so there is no payload to describe
+  implement(tagUser, { errors: { conflict: schemaOf<{ id: string }>() } }, () => ({ data: { id: '1', name: 'Ada' } }))
   // @ts-expect-error — `gone` is not a declared code
   implement(saveUser, {}, () => ({ error: { code: 'gone' } }))
   console.log(saveRoute.method, saveRoute.path)

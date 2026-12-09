@@ -4,6 +4,7 @@
 import { describe, it, expectTypeOf } from 'vitest'
 import { z } from 'zod/v4'
 import { defineRequest, Request } from 'liaise'
+import type { ParamsOf, StandardSchemaV1 } from 'liaise'
 import { implement } from 'liaise/server'
 import type { HandlerContext, Route } from 'liaise/server'
 
@@ -39,6 +40,40 @@ describe('implement: the input schema', () => {
     const wrong = z.object({ id: z.string(), body: z.string(), since: z.string() })
     type Schemas = Parameters<typeof implement<{ id: string; body: string; since: number }, Note, 'conflict', typeof wrong>>[1]
     expectTypeOf<Schemas>().toHaveProperty('__inputSchemaDoesNotMatchTheDefinition')
+  })
+
+  it('refuses a schema missing an optional field, which the server would drop', () => {
+    const withNote = defineRequest<Note, { id: string; body: string; note?: string }>()({ method: 'PUT', path: '/notes/:id' })
+    // @ts-expect-error — the schema has no `note`
+    implement(withNote, { input: z.object({ id: z.string(), body: z.string() }) }, () => ({ data: note }))
+    implement(withNote, { input: z.object({ id: z.string(), body: z.string(), note: z.string().optional() }) }, () => ({ data: note }))
+  })
+
+  it('accepts an optional schema field the definition does not have', () => {
+    // The client can't send `limit` or `tag`, so the handler gets the default and undefined.
+    const getNote = defineRequest<Note, { id: string }>()({ method: 'GET', path: '/notes/:id' })
+    const input = z.object({ id: z.string(), limit: z.coerce.number().default(20), tag: z.string().optional() })
+    implement(getNote, { input }, input => {
+      expectTypeOf(input).toEqualTypeOf<{ id: string; limit: number; tag?: string | undefined }>()
+      return { data: note }
+    })
+  })
+
+  it('accepts a ParamsOf round trip with defaults and optional fields', () => {
+    const input = z.object({ folder: z.string(), limit: z.coerce.number().default(20), since: z.coerce.number().optional() })
+    const listNotes = defineRequest<Note[], ParamsOf<typeof input>>()({ method: 'GET', path: '/folders/:folder/notes' })
+    implement(listNotes, { input }, () => ({ data: [note] }))
+  })
+
+  it('accepts an empty schema for a definition with no params', () => {
+    const plain = defineRequest<Note>()({ method: 'GET', path: '/notes/latest' })
+    const typed = defineRequest<Note, Record<string, never>>()({ method: 'GET', path: '/notes/latest' })
+    implement(plain, { input: z.object({}) }, () => ({ data: note }))
+    implement(typed, { input: z.object({}) }, () => ({ data: note }))
+    // Zod types an empty object Record<string, never>; another validator may type it {}.
+    const empty = {} as StandardSchemaV1<{}>
+    implement(plain, { input: empty }, () => ({ data: note }))
+    implement(typed, { input: empty }, () => ({ data: note }))
   })
 
   it('types the input as unknown when there is no input schema', () => {
@@ -83,6 +118,13 @@ describe('implement: error payload schemas', () => {
     // @ts-expect-error — `locked` is not declared
     implement(saveNote, { input: saveNoteInput, errors: { locked: conflictPayload } }, () => ({ data: note }))
   })
+
+  it('refuses any error schema when the definition declares no errors', () => {
+    const getNote = defineRequest<Note, { id: string }>()({ method: 'GET', path: '/notes/:id' })
+    // @ts-expect-error — getNote declares no errors
+    implement(getNote, { errors: { locked: conflictPayload } }, () => ({ data: note }))
+    implement(getNote, {}, () => ({ data: note }))
+  })
 })
 
 describe('implement: params a server cannot read', () => {
@@ -96,6 +138,19 @@ describe('implement: params a server cannot read', () => {
   it('names the reason in the error', () => {
     type Schemas = Parameters<typeof implement<FormData, Note, string, undefined>>[1]
     expectTypeOf<Schemas>().toHaveProperty('__paramsMustBeAPlainObject')
+  })
+
+  it('refuses a definition whose params are an array', () => {
+    const bulk = new Request<{ id: string }[], Note>({ method: 'POST', path: '/notes/bulk' })
+    // @ts-expect-error — mount reads a JSON object, and every array body would be a 400
+    implement(bulk, { input: z.array(z.object({ id: z.string() })) }, () => ({ data: note }))
+    type Schemas = Parameters<typeof implement<readonly { id: string }[], Note, string, undefined>>[1]
+    expectTypeOf<Schemas>().toHaveProperty('__paramsMustBeAPlainObject')
+  })
+
+  it('lets a union with FormData past the check (the docs say so)', () => {
+    const mixed = new Request<FormData | { a: string }, Note>({ method: 'POST', path: '/upload' })
+    implement(mixed, {}, () => ({ data: note }))
   })
 
   it('accepts a new Request with plain params, and any error code', () => {
