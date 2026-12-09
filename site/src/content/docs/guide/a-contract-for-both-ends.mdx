@@ -15,7 +15,7 @@ On the server, `implement` from `liaise/server` checks what arrives with the sam
 
 ## How ParamsOf types a field
 
-A schema has an input type, what it accepts, and an output type, what it gives back after any coercion or transform. Here is how `ParamsOf` uses them:
+A schema has two types. Its input type is what it accepts. Its output type is what it gives back, after any coercion or transform. Here is how `ParamsOf` uses them:
 
 - **A field's type is what the client sends:** the schema's input type. A `transform` changes what the server gets, not what the client sends, so `z.string().transform(...)` stays a `string`.
 - **Where the input is `unknown`, the output type is used.** Path and query values arrive as strings, so their schemas coerce. `z.coerce.number()` accepts anything, and its output, `number`, is what the client should send.
@@ -27,7 +27,7 @@ A schema has an input type, what it accepts, and an output type, what it gives b
 
 ## Keep the schemas out of the browser
 
-The client never runs the schemas, so they don't belong in its bundle. If a definition held a schema as a value, the validator would ship in every client bundle. Keep the schemas and the definitions in separate files:
+The client never runs the server's input schemas, so they don't belong in its bundle. A definition that holds a schema as a value would put the validator in every client bundle. Keep the schemas and the definitions in separate files:
 
 {/* untyped: two files of a contract package that import each other */}
 ```ts

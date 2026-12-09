@@ -91,7 +91,7 @@ An endpoint definition holds what both ends of a call must agree on: the method,
 
 | Piece | What it is |
 | ----- | ---------- |
-| `implement` | Binds a definition to the schema that checks what comes in and the handler that answers it, and gives back a route. The compiler checks the schema and the handler against the definition. |
+| `implement` | Binds a definition to the handler that answers it, and optionally to a schema that checks what comes in. It gives back a route. The compiler checks the handler, and the schema if you give one, against the definition. |
 | `mount` | Turns your routes into one fetch handler: a function from a web `Request` to a `Response`, which your host runs. |
 
 One definition then feeds both ends. Here `getNote` is defined once:

@@ -5,7 +5,7 @@ order: 12.5
 ---
 This page shows how to serve your API from the definitions your client already uses, with `liaise/server`. Read it when your server is TypeScript and you want the client and the server to agree on a path, a param or an error without writing a second description of the API.
 
-You use two functions. `implement` binds a definition to the schema that checks what comes in and the handler that answers it, and gives back a route. `mount` turns your routes into one function from a web `Request` to a `Response`, which any host that serves `fetch` handlers can run. `liaise/server` uses only the web-standard `Request` and `Response`, and a client never imports it.
+You use two functions. `implement` binds a definition to the schema that checks what comes in and the handler that answers it, and gives back a route. `mount` turns your routes into one function from a web `Request` to a `Response`, which any host that serves `fetch` handlers can run. `liaise/server` uses only web-standard APIs, and a client never imports it.
 
 <Example name="serving-implement" />
 
@@ -22,25 +22,25 @@ The compiler holds your server to the definition:
   - a field the schema requires and the client may leave out
   - a field typed differently on the two ends
 
-  Three cases are looser:
+  These three also compile:
   - A params type with an index signature, such as `Record<string, string>`, isn't checked field by field.
   - An optional schema field the definition doesn't have compiles, except when the params are `Record<string, never>`. The client can't send it, so the handler gets the field's default, or `undefined`.
   - A field typed exactly `string | number` in the definition takes a schema field typed `string`, `number` or `string | number`. That is the type a path param gets when the definition doesn't name it.
-- **`errors` is optional and keyed by the definition's declared names.** It maps a declared error's name to the schema for its payload. A name the definition doesn't declare is a type error.
-- **The handler returns the response type or a declared code.** `{ error: { code: 'unknownNote' } }` compiles. `{ error: { code: 'gone' } }` doesn't. If the handler returns a result from your own code (a core), and that `Result` type lets the error code default to `string`, narrow it, for example to `Result<T, never>` where the definition declares no errors. An undeclared code is a compile error.
+- **`input` and `errors` are both optional.** Without an `input` schema, the handler's input is `unknown`: the path params, plus either the query fields or the body fields, as one flat object. `errors` is keyed by the definition's declared names. It maps a declared error's name to the schema for its payload. A name the definition doesn't declare is a type error.
+- **The handler returns the response type or a declared code.** `{ error: { code: 'unknownNote' } }` compiles. `{ error: { code: 'gone' } }` doesn't. If the handler returns a result from a function of yours, and that function's `Result` type leaves the error code as `string`, narrow it, because an undeclared code is a compile error. For example, where the definition declares no errors, narrow it to `Result<T, never>`.
 - **You can't implement a definition yet if its params are `FormData`, a `Blob`, an array or another body liaise can't read as an object.** A params type made only of those is a compile error. A union with a plain object, such as `FormData | { a: string }`, compiles. At runtime, a body whose `Content-Type` is missing or isn't JSON gets a `415`, and a JSON array gets a `400`.
 
-The handler's second argument is `{ request, signal }`: the raw web `Request` and its `signal`. Read a header or a cookie from `request`. Pass `signal` on to whatever the handler awaits, so the work stops when the client hangs up. When the request has a body and the input comes from it, liaise has already read the body, so `request.bodyUsed` is `true` and a second read fails. Use the input instead.
+The handler's second argument, `ctx`, is `{ request, signal }`: the raw web `Request` and its `signal`. Read a header or a cookie from `request`. Pass `signal` on to whatever the handler awaits, so the work stops when the client hangs up. When the request has a body and the input comes from it, liaise has already read the body, so `request.bodyUsed` is `true` and a second read fails. Use the input instead.
 
 ## How the input is read
 
-`mount` builds one object from the request, the input, and parses it with the schema. Each part comes from here:
+`mount` turns the request into one object and parses it with the schema. That object is the handler's input. Here is how `mount` builds it:
 
 - **Path params come from the path,** decoded. If a body or query field has the same name, the path param wins.
 - **The rest comes from the query string on a `GET` or `DELETE`, and from the JSON body on any other method.** `bodyAs` on the definition swaps the two, the same as it does for the client ([Sending data](/guide/sending-data/)).
 - **A fixed query in the template stays out of the input.** A fixed query is one written into the path template. For `/items/search?kind=fast`, the schema gets the caller's fields without `kind`, so a strict schema doesn't need to list it.
 - **Query values are strings,** so a schema coerces them: `z.coerce.number()` reads `?limit=20` as `20`. A list or a flag needs more, as [Lists and flags in the query](#lists-and-flags-in-the-query) shows.
-- **An empty body is fine where the input comes from the body.** The input is then the path params alone. Where the input comes from the body, the query is never read, whether a body arrives or not.
+- **An empty body is fine where the input comes from the body.** The input is then the path params alone, and the query is never read, with a body or without one.
 
 A request that can't become input is refused before your handler runs:
 
@@ -67,7 +67,7 @@ A handler returns one of two shapes, or a promise of one:
 - **`{ data, status?, headers? }`.** `data` is the definition's response type. `status` is a 2xx and defaults to `200`. A `204` or `205` can't carry a body, so with any `responseType` other than `'none'`, either one answers `500`. A `responseType: 'none'` definition sends no body, and its status defaults to `204`, or is the 2xx you return.
 - **`{ error: { code, payload? }, headers? }`.** `code` is one of the definition's declared names. The response gets that name's status and the body `{ "code": …, "payload": … }`.
 
-The other side may be `null`: `{ data, error: null }` counts as data, and `{ data: null, error }` as an error. liaise's client returns that same shape, so if your own code (a core) already returns results like it, the handler can return them unchanged:
+The other side may be `null`: `{ data, error: null }` counts as data, and `{ data: null, error }` as an error. liaise's client returns that same shape, so if a function of yours already returns results like it, the handler can return them unchanged:
 
 <Example name="serving-core-result" />
 
@@ -109,7 +109,7 @@ const handler = mount(routes, {
 })
 ```
 
-`routes` and `report` stand for your own code. **With no `onError`, nothing is logged**, so pass one. It is called exactly once for each of these:
+`routes` and `report` stand for your own code. `onError` is called exactly once for each of these:
 
 - a handler that throws or rejects
 - a handler that returns something other than `{ data }` or `{ error }`, a result whose `data` and `error` are both non-null, or a `status` outside 2xx
@@ -117,6 +117,8 @@ const handler = mount(routes, {
 - an `error.payload` that fails its schema
 - data of the wrong type for the `responseType`
 - an input schema that throws
+
+**With no `onError`, nothing is logged**, so pass one.
 
 `onError` gets what the handler threw, or the input schema's error. When liaise finds the fault in what the handler returned, `onError` gets an `Error` named `ServerFault`, with a message that says what was wrong, such as `A handler result has both data and error`.
 
@@ -234,7 +236,7 @@ The [playground](/playground/) runs both ends in the browser the same way.
 
 - **Routing beyond method and path.** A route is one method and one path template. There are no nested routers or route groups.
 - **Middleware.** Your host's middleware runs in front of `mount`: authentication, logging, rate limits and body-size limits belong there.
-- **Sessions and cookies.** Your host owns them. A handler can read what it needs from `ctx.request`, in its second argument.
+- **Sessions and cookies.** Your host owns them. A handler can read what it needs from `ctx.request`.
 - **CORS.** Answer preflight requests and add the headers in the host. `OPTIONS` is a `405` here.
 
 **Next:** [Testing your code](/guide/testing-your-code/) shows how to test code that calls liaise, against a stub `fetch`.
