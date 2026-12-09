@@ -36,6 +36,7 @@ describe('mount: matching', () => {
     expect(await res.json()).toEqual({ id: 'n1', body: 'hello' })
     expect(seen!.input).toEqual({ id: 'n1', body: 'hello' })
     expect(seen!.ctx.request).toBe(request)
+    expect(seen!.ctx.request.bodyUsed).toBe(true)
     expect(seen!.ctx.signal).toBe(request.signal)
   })
 
@@ -124,6 +125,38 @@ describe('mount: matching', () => {
       const order = routes.map(route => route.path).join(', ')
       expect((await api.dryRun({ items: ['a'] })).data, order).toBe('dry')
       expect((await api.bulk({ items: ['a'] })).data, order).toBe('real')
+    }
+  })
+
+  it('hands the handler a path value a client sent unchanged, and answers 404 to a malformed escape (RF 1)', async () => {
+    const getFile = defineRequest<string, { name: string }>()({ method: 'GET', path: '/files/:name' })
+    const handler = mount([implement(getFile, { input: z.object({ name: z.string() }) }, ({ name }) => ({ data: name }))])
+    const api = createApi({ baseUrl: 'https://api.test', requests: { getFile }, fetch: fetchFrom(handler) })
+    expect((await api.getFile({ name: 'a/b c?%' })).data).toBe('a/b c?%')
+    const malformed = await handler(at('/files/%E0%A4%A'))
+    expect(malformed.status).toBe(404)
+    expect(await malformed.text()).toBe('{"code":"noRoute"}')
+  })
+
+  it('answers 415 to a bytes body with no Content-Type (RF 2)', async () => {
+    const handler = vi.fn(() => ({ data: { id: 'n1', body: 'hi' } }))
+    const request = at('/notes/n1', { method: 'PUT', body: new TextEncoder().encode('{"body":"hi"}') })
+    expect(request.headers.get('content-type')).toBeNull()
+    const res = await mount([implement(saveNote, {}, handler)])(request)
+    expect(res.status).toBe(415)
+    expect(await res.text()).toBe('{"code":"unsupported"}')
+    expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('sends each Set-Cookie value a handler returns as a header of its own', async () => {
+    const appended = new Headers()
+    appended.append('set-cookie', 'a=1')
+    appended.append('set-cookie', 'b=2')
+    const pairs: [string, string][] = [['set-cookie', 'a=1'], ['set-cookie', 'b=2']]
+    for (const headers of [appended, pairs]) {
+      const route = implement(getNote, { input: idInput }, ({ id }) => ({ data: { id, body: '' }, headers }))
+      const res = await mount([route])(at('/notes/n1'))
+      expect(res.headers.getSetCookie()).toEqual(['a=1', 'b=2'])
     }
   })
 })
@@ -269,10 +302,14 @@ describe('mount: failures and onError', () => {
     expect(onError).toHaveBeenCalledTimes(1)
   })
 
-  it('never rejects, even for a value that is not a Request', async () => {
-    const handler = mount([getRoute]) as (request: unknown) => Promise<Response>
+  it('never rejects: a value that is not a Request answers 500, and onError stays silent', async () => {
+    const onError = vi.fn()
+    const handler = mount([getRoute], { onError }) as (request: unknown) => Promise<Response>
     for (const bad of [undefined, null, {}, { url: 'not a url', method: 'GET' }]) {
-      await expect(handler(bad)).resolves.toBeInstanceOf(Response)
+      const answer = handler(bad)
+      await expect(answer).resolves.toBeInstanceOf(Response)
+      await internal(await answer)
     }
+    expect(onError).not.toHaveBeenCalled()
   })
 })

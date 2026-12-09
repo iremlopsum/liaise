@@ -66,6 +66,14 @@ describe('toResponse: data', () => {
     expect(await res.text()).toBe('')
   })
 
+  it("keeps a handler's own 2xx status for responseType none", async () => {
+    for (const status of [201, 202]) {
+      const res = await response(toResponse(asNone, { data: undefined, status }, undefined))
+      expect(res.status).toBe(status)
+      expect(await res.text()).toBe('')
+    }
+  })
+
   it('lets a handler content-type win over the default', async () => {
     const res = await response(toResponse(getNote, {
       data: { id: 'n1' }, headers: { 'Content-Type': 'application/vnd.note+json' },
@@ -152,6 +160,8 @@ describe('toResponse: a handler bug is a ServerFault', () => {
 
   it('refuses a body on a status that cannot carry one', async () => {
     expect(await toResponse(getNote, { data: {}, status: 204 }, undefined)).toBeInstanceOf(ServerFault)
+    expect(await toResponse(getNote, { data: {}, status: 205 }, undefined)).toBeInstanceOf(ServerFault)
+    expect(await toResponse(asText, { data: '', status: 204 }, undefined)).toBeInstanceOf(ServerFault)
   })
 })
 

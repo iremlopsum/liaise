@@ -60,6 +60,17 @@ describe('readInput', () => {
   it('treats an empty JSON body as no fields, so the path params are validated alone', async () => {
     const result = await readInput(putNote, web('/notes/n1', json('')), { id: 'n1' }, z.object({ id: z.string() }))
     expect(result).toEqual({ ok: true, value: { id: 'n1' } })
+    // A body route never reads the query, even with no body.
+    const withQuery = await readInput(putNote, web('/notes/n1?since=5', json('')), { id: 'n1' }, undefined)
+    expect(withQuery).toEqual({ ok: true, value: { id: 'n1' } })
+  })
+
+  it('sends an issue at the root with an empty path, or with none', async () => {
+    const strict = await readInput(getNotes, web('/notes/x?extra=1'), { folder: 'x' }, z.strictObject({ folder: z.string() }))
+    expect((await failure(strict)).body.payload.issues).toEqual([{ message: expect.any(String), path: [] }])
+    const bare = { '~standard': { version: 1, vendor: 't', validate: () => ({ issues: [{ message: 'no' }] }) } } as never
+    const none = await readInput(getNotes, web('/notes/x'), { folder: 'x' }, bare)
+    expect((await failure(none)).body.payload.issues).toEqual([{ message: 'no' }])
   })
 
   it('answers 400 with the issues as { message, path } and nothing else', async () => {
