@@ -22,7 +22,7 @@ The compiler holds your server to the definition:
 - **The handler returns the response type or a declared code.** `{ error: { code: 'unknownNote' } }` compiles. `{ error: { code: 'gone' } }` doesn't.
 - **A definition whose params are `FormData`, a `Blob`, an array or another body liaise can't read as an object can't be implemented yet.** It is a compile error when the params type is made only of those. A union with a plain object, such as `FormData | { a: string }`, compiles. At runtime a body whose `Content-Type` isn't JSON is a `415`, and a JSON array is a `400`.
 
-The handler's second argument is `{ request, signal }`: the raw web `Request` and its `signal`. Read a header or a cookie from `request`, and pass `signal` on to whatever the handler awaits, so work stops when the client hangs up.
+The handler's second argument is `{ request, signal }`: the raw web `Request` and its `signal`. Read a header or a cookie from `request`, and pass `signal` on to whatever the handler awaits, so work stops when the client hangs up. Where the input comes from the body, liaise has already read it, so `request.bodyUsed` is `true` and reading the body again fails. Use the input instead.
 
 ## How the input is read
 
