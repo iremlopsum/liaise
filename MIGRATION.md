@@ -8,6 +8,15 @@ For the full record of what changed in each release, see [CHANGELOG.md](./CHANGE
 
 ---
 
+## Upgrading to 5.6.0
+
+No action needed. 5.6.0 adds `liaise/server`, `ParamsOf`, declared errors and `fetchFrom`, and changes nothing for code that doesn't use them. Two notes for when you do:
+
+- **A type test that compares a definition's type exactly.** `Request` has a third type parameter, the declared error names, and `defineRequest` now returns `Request<P, R, never>`, or the names when the definition declares `errors`. Code that takes a `Request<P, R>` compiles as before. A test such as `expectTypeOf(def).toEqualTypeOf<Request<P, R>>()` needs the third argument.
+- **Adding `errors` to a `blob`, `arrayBuffer` or `formData` endpoint.** Once an endpoint declares `errors`, a non-2xx response's body is read as text so the code can be found, and `error.body` is the parsed JSON, or the text, where it was a `Blob`, a buffer or a `FormData`. Endpoints without `errors` are unchanged.
+
+---
+
 ## Upgrading to 5.5.0
 
 Most apps need no changes. Check the items below that apply to you.
