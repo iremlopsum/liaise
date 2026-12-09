@@ -17,7 +17,7 @@ The schema is any Standard Schema validator, the same kind `schema` takes on a r
 
 The compiler holds your server to the definition:
 
-- **`input` has to match the definition's params, as [`ParamsOf`](/guide/a-contract-for-both-ends/) reads the schema.** A field the client can send and the schema lacks is a type error, optional fields included, because the server would drop it. So is a field the schema requires and the client may leave out, or one typed differently on the two ends. One difference compiles: an optional schema field the definition doesn't have. The client can't send it, so the handler gets the field's default, or `undefined`. A path param the definition types as `string | number` takes a schema field typed `string`, `number` or `string | number`.
+- **`input` has to match the definition's params, as [`ParamsOf`](/guide/a-contract-for-both-ends/) reads the schema.** A field the client can send and the schema lacks is a type error, optional fields included, because the server would drop it. So is a field the schema requires and the client may leave out, or one typed differently on the two ends. One difference compiles: an optional schema field the definition doesn't have. The client can't send it, so the handler gets the field's default, or `undefined`. A field typed exactly `string | number` in the definition, the type a path param gets when the definition doesn't name it, takes a schema field typed `string`, `number` or `string | number`.
 - **`errors` is optional and keyed by the definition's declared names.** A name the definition doesn't declare is a type error.
 - **The handler returns the response type or a declared code.** `{ error: { code: 'unknownNote' } }` compiles. `{ error: { code: 'gone' } }` doesn't.
 - **A definition whose params are `FormData`, a `Blob`, an array or another body liaise can't read as an object can't be implemented yet.** It is a compile error when the params type is made only of those. A union with a plain object, such as `FormData | { a: string }`, compiles. At runtime a body whose `Content-Type` isn't JSON is a `415`, and a JSON array is a `400`.
@@ -32,7 +32,7 @@ The handler's second argument is `{ request, signal }`: the raw web `Request` an
 - **The rest comes from the query string on a `GET` or `DELETE`, and from the JSON body on any other method.** `bodyAs` on the definition swaps the two, the same as it does for the client ([Sending data](/guide/sending-data/)).
 - **A fixed query on the template stays out of the input.** For `/items/search?kind=fast` the schema gets the caller's fields without `kind`, so a strict schema doesn't need to list it.
 - **A repeated query key is an array.** Query values are strings, so a schema coerces them: `z.coerce.number()` reads `?limit=20` as `20`.
-- **An empty body is fine.** The input is then built from the path and the query alone.
+- **An empty body is fine where the input comes from the body.** The input is then the path params alone: the query isn't read there, with a body or without one.
 
 A request that can't become input is refused before your handler runs:
 
@@ -42,13 +42,13 @@ A request that can't become input is refused before your handler runs:
 | A body that isn't parseable JSON, or isn't an object | `400` `{"code":"invalid", …}` |
 | Input the schema refuses | `400` `{"code":"invalid","payload":{"issues":[…]}}` |
 
-Each entry in `issues` is `{ message, path? }`, and `path` is absent for an issue at the root. Declare `invalid: 400` on the definition and the client gets `error.code === 'invalid'` with the issues at `error.payload.issues`. Without it, the same answer is an ordinary `'http'` error with status 400 and the JSON in `error.body`.
+Each entry in `issues` is `{ message, path? }`, and `path` is absent or empty for an issue at the root. Declare `invalid: 400` on the definition and the client gets `error.code === 'invalid'` with the issues at `error.payload.issues`. Without it, the same answer is an ordinary `'http'` error with status 400 and the JSON in `error.body`.
 
 ## What a handler returns
 
 A handler returns one of two shapes, or a promise of one:
 
-- **`{ data, status?, headers? }`.** `data` is the definition's response type. `status` is any 2xx and defaults to `200`. For a `responseType: 'none'` definition there is no body, and the status defaults to `204`, or is the 2xx you return.
+- **`{ data, status?, headers? }`.** `data` is the definition's response type. `status` is a 2xx and defaults to `200`. `204` and `205` can't carry a body, so with any `responseType` other than `'none'` they answer `500`. For a `responseType: 'none'` definition there is no body, and the status defaults to `204`, or is the 2xx you return.
 - **`{ error: { code, payload? }, headers? }`.** `code` is one of the definition's declared names, and the response has that name's status and the body `{ "code": …, "payload": … }`.
 
 `headers` are added to the response. A `content-type` you set wins over the default, on an error response too.

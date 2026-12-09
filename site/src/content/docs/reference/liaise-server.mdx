@@ -26,7 +26,7 @@ implement(definition, { input?, errors? }, (input, ctx) => HandlerResult | Promi
 | Argument | What it is |
 | -------- | ---------- |
 | `definition` | An endpoint from `defineRequest`, or a `Request`. Its method and path make the route. Its `bodyAs` decides whether the rest of the params come from the query string or the body. Its `errors` say which codes a handler may return, and with which status. |
-| `schemas.input` | A Standard Schema for the params. Optional. Without it the handler's `input` is `unknown`: the path, query and body fields as one flat object. With one, the handler gets the schema's output, and the compiler checks that `ParamsOf` of the schema matches the definition's params. Every field the client can send has to be in the schema, optional ones included. An optional schema field the definition doesn't have is allowed. A path param the definition types `string \| number` takes a schema field typed `string`, `number` or `string \| number`. |
+| `schemas.input` | A Standard Schema for the params. Optional. Without it the handler's `input` is `unknown`: the path params plus either the query fields or the body fields, never both, as one flat object. With one, the handler gets the schema's output, and the compiler checks that `ParamsOf` of the schema matches the definition's params. Every field the client can send has to be in the schema, optional ones included. An optional schema field the definition doesn't have is allowed. A field typed exactly `string \| number` in the definition, the type a path param gets when the definition doesn't name it, takes a schema field typed `string`, `number` or `string \| number`. |
 | `schemas.errors` | A Standard Schema per declared error name. Optional. A declared error's `payload` is sent as that schema's output, so transforms apply. A name the definition doesn't declare is a type error. |
 | `handler` | `(input, ctx) => HandlerResult`, sync or async. `ctx` is `{ request, signal }`. |
 
@@ -47,7 +47,7 @@ type HandlerResult<R, C extends string> =
 | Field | Rule |
 | ----- | ---- |
 | `data` | The definition's response type. Sent according to its `responseType`: `json` as `application/json`, `text` as `text/plain; charset=utf-8`, `blob` as the blob's own type or `application/octet-stream`, `arrayBuffer` as `application/octet-stream`, `formData` as multipart, `none` with no body. Data of another runtime type than the `responseType` needs is a handler bug and answers `500`. |
-| `status` | A whole number from 200 to 299. Default `200`, and `204` for `responseType: 'none'`. Anything else is a handler bug and answers `500`. |
+| `status` | A whole number from 200 to 299. Default `200`, and `204` for `responseType: 'none'`. Anything else is a handler bug and answers `500`. `204` and `205` can't carry a body, so with any `responseType` other than `'none'` they answer `500` too. |
 | `error.code` | One of the definition's declared error names. At compile time the type is limited to those names. At runtime an undeclared one answers `500`. |
 | `error.payload` | Sent as `{ "code": …, "payload": … }` with the declared name's status, as that name's `errors` schema outputs it. A payload the schema refuses answers `500`. |
 | `headers` | Added to the response. A `content-type` here wins over the default, on an error response too. |
@@ -69,7 +69,7 @@ A result that has both `data` and `error`, or neither, or isn't an object, answe
 | ------ | ---- | ---- |
 | The handler's `status`, or `200` / `204` | the data, per `responseType` | The handler returned `{ data }`. |
 | The declared status | `{"code":"<name>","payload":…}` | The handler returned `{ error }` with a declared code. |
-| `400` | `{"code":"invalid","payload":{"issues":[{"message":"…","path":[…]}]}}` | The input schema refused the input, or the body wasn't parseable JSON or wasn't an object. `path` is absent for an issue at the root. |
+| `400` | `{"code":"invalid","payload":{"issues":[{"message":"…","path":[…]}]}}` | The input schema refused the input, or the body wasn't parseable JSON or wasn't an object. `path` is absent or empty for an issue at the root. |
 | `404` | `{"code":"noRoute"}` | No route matches the path, or the path is outside `basePath`. |
 | `405` | `{"code":"methodNotAllowed"}`, with an `Allow` header | A route matches the path under another method. `HEAD` and `OPTIONS` count as another method unless a route declares them. |
 | `415` | `{"code":"unsupported"}` | The body's `Content-Type` isn't JSON. An empty body is read as no fields. |

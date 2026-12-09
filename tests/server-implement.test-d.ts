@@ -190,6 +190,14 @@ describe('implement: path params', () => {
     implement(getNote, { input: z.object({ id: z.string(), extra: z.string() }) }, handler)
   })
 
+  it('loosens any field typed exactly string | number, not only a path param', () => {
+    const byVersion = new Request<{ v: string | number }, Note>({ method: 'POST', path: '/notes' })
+    implement(byVersion, { input: z.object({ v: z.number() }) }, input => {
+      expectTypeOf(input).toEqualTypeOf<{ v: number }>()
+      return handler()
+    })
+  })
+
   it('keeps the exact check for a field the definition types as string', () => {
     const byTag = defineRequest<Note, { tag: string }>()({ method: 'GET', path: '/notes/:id' })
     implement(byTag, { input: z.object({ id: z.string(), tag: z.string() }) }, handler)
