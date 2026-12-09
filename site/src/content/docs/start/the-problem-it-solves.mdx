@@ -12,9 +12,11 @@ Read this page when you're deciding whether liaise belongs in your project. It l
 | Typing fast in a search box shows old results. A slow early search lands last. | `dedupe` cancels the older call. | [Stale requests](/guide/cancelling-deadlines-and-stale-requests/#drop-stale-calls-with-dedupe) |
 | Five components load the same data, or five 401s each refresh the token. That's five identical requests. | `share` sends one and hands everyone the answer. | [Sharing identical requests](/guide/sharing-identical-requests/) |
 | A 500 counts as success, offline throws, a hung server waits forever. | Every call returns `{ data, error }`, and `error.kind` names the failure. With `timeout` set, a hung server becomes an error too. | [Handling errors](/guide/handling-errors/) |
+| An error the server sends on purpose, such as "that name is taken", arrives as a status and a body you parse by hand. | Declare it on the endpoint, and it arrives as `error.code` and `error.payload`. | [Errors the server sends on purpose](/guide/handling-errors/#errors-the-server-sends-on-purpose) |
 | Retries run straight past your timeout. | `timeout` covers the whole operation, retries included. | [Deadlines](/guide/cancelling-deadlines-and-stale-requests/#set-a-deadline-with-timeout) |
 | An id that hasn't loaded yet sends a request to `/users/undefined`. | The path names the params. An `undefined` one is refused before anything is sent. | [Defining endpoints](/guide/defining-endpoints/) |
 | The backend changes a field and the page crashes three components later. | A schema checks the response. A bad shape is an error you handle. | [Validating responses](/guide/validating-responses/) |
+| The client and the server each describe every endpoint, and the two drift apart. The server renames a param, and the client keeps sending the old name. | Both ends import the same definitions. `liaise/server` turns them into a handler for your server, and the compiler checks the server against them. | [Serving your API](/guide/serving-your-api/) |
 
 ## Before and after
 
@@ -71,6 +73,8 @@ You can hand-roll a wrapper around `fetch`. That means writing the same code on 
 Or you can adopt a large library like Apollo or urql. They're built for very large apps with complex data needs, such as a normalized cache, optimistic updates and subscriptions. If your product doesn't need those, you take on their setup for features you never use.
 
 liaise sits in between. It's the wrapper you'd otherwise hand-roll, already written and tested. Your whole setup is a base URL and your endpoints.
+
+If your server is TypeScript too, the same REST definitions can serve your API. `liaise/server` turns them into a request handler that a host such as Hono runs, and the compiler checks your server code against them. It isn't a server framework: middleware, sessions and routing beyond a method and a path stay with your host. [A contract for both ends](/guide/a-contract-for-both-ends/) shows how the two ends share definitions, and [Serving your API](/guide/serving-your-api/) shows the server side.
 
 [When it fits, and when it doesn't](/choosing/when-it-fits-and-when-it-doesnt/) says when to pick one of the others instead. [The comparison](/compare/) runs fetch, axios, ky, ofetch and liaise through the same ten failure scenarios and shows what each one gives back. [How it compares](/choosing/how-it-compares/) explains how it was measured.
 
