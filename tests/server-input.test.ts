@@ -52,9 +52,16 @@ describe('readInput', () => {
     expect(await failure(result)).toEqual({ status: 415, body: { code: 'unsupported' } })
   })
 
-  it.each(['nope', 'null', '[]', '"s"', '3'])('answers 400 invalid for the JSON body %s', async text => {
-    const result = await readInput(putNote, web('/notes/n1', json(text)), { id: 'n1' }, undefined)
+  it('answers 400 invalid for a body that does not parse as JSON', async () => {
+    const result = await readInput(putNote, web('/notes/n1', json('nope')), { id: 'n1' }, undefined)
     expect(await failure(result)).toEqual({ status: 400, body: { code: 'invalid', payload: { issues: [{ message: 'Body is not JSON' }] } } })
+  })
+
+  it.each(['null', '[]', '"s"', '3'])('answers 400 invalid for the JSON body %s, which is not an object', async text => {
+    const result = await readInput(putNote, web('/notes/n1', json(text)), { id: 'n1' }, undefined)
+    expect(await failure(result)).toEqual({
+      status: 400, body: { code: 'invalid', payload: { issues: [{ message: 'Body is not a JSON object' }] } },
+    })
   })
 
   it('treats an empty JSON body as no fields, so the path params are validated alone', async () => {
