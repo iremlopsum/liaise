@@ -50,6 +50,7 @@ describe('mount: matching', () => {
     const res = await handler(at('/notes/n1', { method: 'DELETE' }))
     expect(res.status).toBe(405)
     expect(res.headers.get('allow')).toBe('GET, PUT')
+    expect(await res.text()).toBe('{"code":"methodNotAllowed"}')
   })
 
   it("answers 405 to HEAD and OPTIONS unless a route declares them", async () => {
@@ -83,6 +84,14 @@ describe('mount: matching', () => {
       expect(await (await handler(at('/notes/x'))).json()).toEqual({ id: 'x', body: 'by id' })
     }
   })
+
+
+  it('sends a path two routes match with equal literals to the first registered', async () => {
+    const xc = implement(defineRequest<string, { x: string }>()({ method: 'GET', path: '/a/:x/c' }), {}, () => ({ data: 'x/c' }))
+    const by = implement(defineRequest<string, { y: string }>()({ method: 'GET', path: '/a/b/:y' }), {}, () => ({ data: 'b/y' }))
+    expect(await (await mount([xc, by])(at('/a/b/c'))).json()).toBe('x/c')
+    expect(await (await mount([by, xc])(at('/a/b/c'))).json()).toBe('b/y')
+  })
 })
 
 describe('mount: construction', () => {
@@ -99,6 +108,11 @@ describe('mount: construction', () => {
     expect(() => mount([getRoute, plain])).toThrow(/routes\[1\].*implement\(\)/)
     expect(() => mount([{ ...getRoute }])).toThrow(TypeError)
     expect(() => mount([null as unknown as Route])).toThrow(TypeError)
+  })
+
+  it('throws a TypeError for routes that are not an array and a basePath that is not a string', () => {
+    expect(() => mount(getRoute as unknown as Route[])).toThrow(TypeError)
+    expect(() => mount([getRoute], { basePath: 42 as unknown as string })).toThrow(TypeError)
   })
 
   it("throws a TypeError for a route whose definition implement() couldn't read", () => {
